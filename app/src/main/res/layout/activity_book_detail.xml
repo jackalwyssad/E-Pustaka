@@ -363,6 +363,21 @@
                     app:cornerRadius="14dp"
                     app:icon="@drawable/ic_book" />
 
+                <!-- Extend Loan Button (+3 Days) -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnExtendLoanDetail"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:layout_marginTop="10dp"
+                    android:text="Perpanjang (+3 Hari)"
+                    android:textColor="@color/primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    app:cornerRadius="14dp"
+                    app:strokeColor="@color/primary" />
+
                 <!-- Return Book / End Quick Session Button -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnReturnBookDetail"

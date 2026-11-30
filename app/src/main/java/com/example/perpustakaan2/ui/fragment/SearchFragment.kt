@@ -9,6 +9,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.perpustakaan2.R
 import com.example.perpustakaan2.adapter.BookAdapter
 import com.example.perpustakaan2.adapter.CategoryChipAdapter
 import com.example.perpustakaan2.data.model.Book
@@ -30,9 +31,16 @@ class SearchFragment : Fragment() {
     private lateinit var categoryAdapter: CategoryChipAdapter
     private lateinit var bookAdapter: BookAdapter
 
+    private enum class SortOption {
+        NEWEST,
+        RATING,
+        POPULAR
+    }
+
     private var allBooks: List<Book> = emptyList()
     private var searchQuery: String = ""
     private var selectedCategoryId: String? = null
+    private var selectedSort: SortOption = SortOption.NEWEST
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -77,6 +85,15 @@ class SearchFragment : Fragment() {
             searchQuery = text?.toString()?.trim() ?: ""
             filterBooks()
         }
+
+        binding.chipGroupSort.setOnCheckedStateChangeListener { _, checkedIds ->
+            selectedSort = when (checkedIds.firstOrNull()) {
+                R.id.chipSortRating -> SortOption.RATING
+                R.id.chipSortPopular -> SortOption.POPULAR
+                else -> SortOption.NEWEST
+            }
+            filterBooks()
+        }
     }
 
     private fun observeData() {
@@ -105,9 +122,19 @@ class SearchFragment : Fragment() {
             matchQuery && matchCat
         }
 
-        bookAdapter.submitList(filtered)
-        binding.layoutEmptySearch.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
-        binding.rvSearchResults.visibility = if (filtered.isEmpty()) View.GONE else View.VISIBLE
+        val sorted = when (selectedSort) {
+            SortOption.NEWEST -> filtered.sortedByDescending { it.tanggalUpload }
+            SortOption.RATING -> filtered.sortedWith(
+                compareByDescending<Book> { it.rataRating }.thenByDescending { it.jumlahRating }
+            )
+            SortOption.POPULAR -> filtered.sortedWith(
+                compareByDescending<Book> { it.jumlahPeminjam }.thenByDescending { it.rataRating }
+            )
+        }
+
+        bookAdapter.submitList(sorted)
+        binding.layoutEmptySearch.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
+        binding.rvSearchResults.visibility = if (sorted.isEmpty()) View.GONE else View.VISIBLE
     }
 
     override fun onDestroyView() {

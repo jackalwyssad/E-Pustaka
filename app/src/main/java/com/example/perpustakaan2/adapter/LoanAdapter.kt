@@ -16,7 +16,8 @@ import java.util.Locale
 class LoanAdapter(
     private val isHistoryMode: Boolean = false,
     private val onReadClick: (Loan) -> Unit,
-    private val onReturnClick: ((Loan) -> Unit)? = null
+    private val onReturnClick: ((Loan) -> Unit)? = null,
+    private val onExtendClick: ((Loan) -> Unit)? = null
 ) : ListAdapter<Loan, LoanAdapter.LoanViewHolder>(LoanDiffCallback()) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): LoanViewHolder {
@@ -45,8 +46,9 @@ class LoanAdapter(
                 binding.tvLoanDueDate.text = "Dipinjam: ${dateFormat.format(Date(loan.tanggalPinjam))} (${loan.tipe.uppercase()})"
                 binding.tvReadingProgress.text = "Terakhir dibaca: Hal ${loan.halamanTerakhir}"
                 binding.btnReturnLoan.visibility = android.view.View.GONE
+                binding.btnExtendLoan.visibility = android.view.View.GONE
             } else {
-                if (loan.tipe == "kilat") {
+                if (loan.tipe == com.example.perpustakaan2.util.Constants.TIPE_KILAT) {
                     val remainingMillis = loan.tanggalJatuhTempo - System.currentTimeMillis()
                     if (remainingMillis <= 0) {
                         binding.tvLoanStatus.text = "SESI KILAT (KEDALUWARSA)"
@@ -59,7 +61,11 @@ class LoanAdapter(
                     }
                     binding.btnReturnLoan.text = "Akhiri Sesi"
                 } else {
-                    binding.tvLoanStatus.text = "PINJAMAN AKTIF (7 HARI)"
+                    binding.tvLoanStatus.text = if (loan.status == com.example.perpustakaan2.util.Constants.STATUS_DIPERPANJANG) {
+                        "PINJAMAN DIPERPANJANG"
+                    } else {
+                        "PINJAMAN AKTIF (7 HARI)"
+                    }
                     val dueStr = dateFormat.format(Date(loan.tanggalJatuhTempo))
                     binding.tvLoanDueDate.text = "Jatuh tempo: $dueStr"
                     binding.btnReturnLoan.text = "Kembalikan"
@@ -67,6 +73,9 @@ class LoanAdapter(
                 binding.tvReadingProgress.text = "Progres: Halaman ${loan.halamanTerakhir} dari ${if (loan.jumlahHalaman > 0) loan.jumlahHalaman else '?'}"
                 binding.btnReturnLoan.visibility = android.view.View.VISIBLE
                 binding.btnReadLoan.text = "Lanjut Baca (Hal ${loan.halamanTerakhir})"
+                val canExtend = loan.tipe == com.example.perpustakaan2.util.Constants.TIPE_PINJAM &&
+                    loan.status == com.example.perpustakaan2.util.Constants.STATUS_AKTIF
+                binding.btnExtendLoan.visibility = if (canExtend) android.view.View.VISIBLE else android.view.View.GONE
             }
 
             if (loan.urlSampul.isNotEmpty()) {
@@ -77,6 +86,7 @@ class LoanAdapter(
 
             binding.btnReadLoan.setOnClickListener { onReadClick(loan) }
             binding.btnReturnLoan.setOnClickListener { onReturnClick?.invoke(loan) }
+            binding.btnExtendLoan.setOnClickListener { onExtendClick?.invoke(loan) }
         }
     }
 

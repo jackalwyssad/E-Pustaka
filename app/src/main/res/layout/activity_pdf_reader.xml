@@ -12,7 +12,7 @@
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
         android:background="@color/surface"
-        android:elevation="0dp"
+        android:elevation="4dp"
         app:layout_constraintTop_toTopOf="parent"
         app:navigationIcon="@drawable/ic_arrow_back"
         app:title="Membaca Dokumen..."
@@ -40,6 +40,32 @@
                 app:tint="@color/error" />
 
             <ImageView
+                android:id="@+id/btnBookmarkPage"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="Bookmark Halaman"
+                android:focusable="true"
+                android:padding="8dp"
+                android:src="@drawable/ic_bookmark"
+                app:tint="@color/text_primary" />
+
+            <ImageView
+                android:id="@+id/btnBookmarkList"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="Daftar Bookmark"
+                android:focusable="true"
+                android:padding="8dp"
+                android:src="@drawable/ic_book"
+                app:tint="@color/text_primary" />
+
+            <ImageView
                 android:id="@+id/btnToggleReaderDark"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
@@ -60,21 +86,7 @@
         android:background="@color/outline"
         app:layout_constraintTop_toBottomOf="@id/toolbarReader" />
 
-    <!-- PDF Page View -->
-    <ImageView
-        android:id="@+id/ivPdfPage"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:layout_margin="12dp"
-        android:adjustViewBounds="true"
-        android:contentDescription="Halaman PDF"
-        android:scaleType="fitCenter"
-        app:layout_constraintBottom_toTopOf="@id/cardReaderControls"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/toolbarReader" />
-
-    <!-- Left / Right Tap Zones -->
+    <!-- Left / Right Tap Zones (delegated from ivPdfPage when not zoomed) -->
     <View
         android:id="@+id/viewTapPrev"
         android:layout_width="0dp"
@@ -93,6 +105,20 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@id/toolbarReader"
         app:layout_constraintWidth_percent="0.35" />
+
+    <!-- PDF Page View -->
+    <ImageView
+        android:id="@+id/ivPdfPage"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_margin="12dp"
+        android:adjustViewBounds="true"
+        android:contentDescription="Halaman PDF"
+        android:scaleType="fitCenter"
+        app:layout_constraintBottom_toTopOf="@id/cardReaderControls"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/toolbarReader" />
 
     <!-- Loading Indicator -->
     <ProgressBar

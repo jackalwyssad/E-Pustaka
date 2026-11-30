@@ -1,23 +1,54 @@
 package com.example.perpustakaan2.ui
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.perpustakaan2.R
+import com.example.perpustakaan2.data.model.Loan
+import com.example.perpustakaan2.data.model.QueueEntry
+import com.example.perpustakaan2.data.repository.AuthRepository
+import com.example.perpustakaan2.data.repository.LoanRepository
+import com.example.perpustakaan2.data.repository.QueueRepository
 import com.example.perpustakaan2.databinding.ActivityMainBinding
 import com.example.perpustakaan2.ui.fragment.BookshelfFragment
 import com.example.perpustakaan2.ui.fragment.HomeFragment
 import com.example.perpustakaan2.ui.fragment.ProfileFragment
 import com.example.perpustakaan2.ui.fragment.SearchFragment
+import com.example.perpustakaan2.util.Constants
+import com.example.perpustakaan2.util.NotificationHelper
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
 
+    private val authRepository = AuthRepository()
+    private val loanRepository = LoanRepository()
+    private val queueRepository = QueueRepository()
+
     private val homeFragment = HomeFragment()
     private val searchFragment = SearchFragment()
     private val bookshelfFragment = BookshelfFragment()
     private val profileFragment = ProfileFragment()
+
+    private var latestLoans: List<Loan> = emptyList()
+    private var latestQueues: List<QueueEntry> = emptyList()
+
+    private val requestNotificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            checkLoanReminders(latestLoans)
+            checkQueueReminders(latestQueues)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,9 +56,71 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         setupBottomNavigation()
+        NotificationHelper.ensureChannel(this)
+        requestNotificationPermissionOnce()
+        observeReminders()
 
         if (savedInstanceState == null) {
             loadFragment(homeFragment)
+        }
+    }
+
+    private fun requestNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !NotificationHelper.hasNotificationPermission(this) &&
+            !NotificationHelper.hasAskedPermission(this)
+        ) {
+            NotificationHelper.markPermissionAsked(this)
+            requestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun observeReminders() {
+        val uid = authRepository.currentUser?.uid ?: return
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    loanRepository.getActiveLoansFlow(uid).collectLatest { loans ->
+                        latestLoans = loans
+                        checkLoanReminders(loans)
+                    }
+                }
+                launch {
+                    queueRepository.getUserQueuesFlow(uid).collectLatest { queues ->
+                        latestQueues = queues
+                        checkQueueReminders(queues)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun checkLoanReminders(loans: List<Loan>) {
+        val now = System.currentTimeMillis()
+        val regularThresholdMillis = 24L * Constants.MILLIS_PER_HOUR
+        val kilatThresholdMillis = 15L * 60_000L
+
+        for (loan in loans) {
+            val remaining = loan.tanggalJatuhTempo - now
+            if (remaining <= 0L) continue
+
+            val isWithinWindow = if (loan.tipe == Constants.TIPE_KILAT) {
+                remaining <= kilatThresholdMillis
+            } else {
+                remaining <= regularThresholdMillis
+            }
+
+            if (isWithinWindow) {
+                NotificationHelper.notifyLoanDueSoon(this, loan, remaining)
+            }
+        }
+    }
+
+    private fun checkQueueReminders(queues: List<QueueEntry>) {
+        for (queue in queues) {
+            if (queue.status == Constants.STATUS_TERSEDIA) {
+                NotificationHelper.notifyQueueAvailable(this, queue)
+            }
         }
     }
 

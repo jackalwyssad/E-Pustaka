@@ -1,12 +1,20 @@
 package com.example.perpustakaan2.ui
 
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
 import android.os.CountDownTimer
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.perpustakaan2.R
 import com.example.perpustakaan2.data.repository.AuthRepository
@@ -33,6 +41,12 @@ class PdfReaderActivity : AppCompatActivity() {
         const val EXTRA_START_PAGE = "extra_start_page"
         const val EXTRA_IS_KILAT = "extra_is_kilat"
         const val EXTRA_DUE_DATE = "extra_due_date"
+
+        private const val PREFS_BOOKMARKS = "epustaka_bookmarks"
+        private const val MIN_ZOOM = 1.0f
+        private const val MAX_ZOOM = 4.0f
+        private const val DOUBLE_TAP_ZOOM = 2.2f
+        private const val ZOOM_ACTIVE_THRESHOLD = 1.05f
     }
 
     private lateinit var binding: ActivityPdfReaderBinding
@@ -60,6 +74,10 @@ class PdfReaderActivity : AppCompatActivity() {
     private var maxAllowedPageIndex: Int = 0
     private var isDarkMode: Boolean = false
 
+    private var scaleFactor: Float = 1.0f
+    private lateinit var scaleGestureDetector: ScaleGestureDetector
+    private lateinit var gestureDetector: GestureDetector
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityPdfReaderBinding.inflate(layoutInflater)
@@ -79,6 +97,7 @@ class PdfReaderActivity : AppCompatActivity() {
 
         setupToolbar()
         setupControls()
+        setupZoomAndGestures()
         setupKilatTimer()
         observeBookDeletion()
         resolveAndLoadPdf()
@@ -142,6 +161,14 @@ class PdfReaderActivity : AppCompatActivity() {
             binding.btnReturnFromReader.visibility = View.GONE
         }
 
+        binding.btnBookmarkPage.setOnClickListener {
+            toggleBookmarkForCurrentPage()
+        }
+
+        binding.btnBookmarkList.setOnClickListener {
+            showBookmarkListDialog()
+        }
+
         binding.btnToggleReaderDark.setOnClickListener {
             isDarkMode = !isDarkMode
             val bg = if (isDarkMode) Color.parseColor("#121212") else Color.parseColor("#F4F7F4")
@@ -150,6 +177,8 @@ class PdfReaderActivity : AppCompatActivity() {
                 if (isDarkMode) R.drawable.ic_visibility else R.drawable.ic_visibility_off
             )
         }
+
+        updateBookmarkIcon()
     }
 
     private fun setupKilatTimer() {
@@ -217,14 +246,18 @@ class PdfReaderActivity : AppCompatActivity() {
         }
 
         binding.viewTapPrev.setOnClickListener {
-            if (currentPageIndex > 0) renderPage(currentPageIndex - 1)
+            if (scaleFactor <= ZOOM_ACTIVE_THRESHOLD && currentPageIndex > 0) {
+                renderPage(currentPageIndex - 1)
+            }
         }
 
         binding.viewTapNext.setOnClickListener {
-            if (currentPageIndex < maxAllowedPageIndex) {
-                renderPage(currentPageIndex + 1)
-            } else if (isPreview && currentPageIndex >= maxAllowedPageIndex) {
-                Toast.makeText(this, "Batas cuplikan gratis (20%) tercapai. Pinjam buku untuk membaca penuh.", Toast.LENGTH_SHORT).show()
+            if (scaleFactor <= ZOOM_ACTIVE_THRESHOLD) {
+                if (currentPageIndex < maxAllowedPageIndex) {
+                    renderPage(currentPageIndex + 1)
+                } else if (isPreview && currentPageIndex >= maxAllowedPageIndex) {
+                    Toast.makeText(this, "Batas cuplikan gratis (20%) tercapai. Pinjam buku untuk membaca penuh.", Toast.LENGTH_SHORT).show()
+                }
             }
         }
 
@@ -237,6 +270,208 @@ class PdfReaderActivity : AppCompatActivity() {
                 } catch (_: Exception) {}
             }
         })
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupZoomAndGestures() {
+        scaleGestureDetector = ScaleGestureDetector(
+            this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    scaleFactor = (scaleFactor * detector.scaleFactor).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                    applyZoomAndClampTranslation()
+                    return true
+                }
+
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    if (scaleFactor <= ZOOM_ACTIVE_THRESHOLD) {
+                        resetZoom(animate = true)
+                    }
+                }
+            }
+        )
+
+        gestureDetector = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean = true
+
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                    if (scaleFactor <= ZOOM_ACTIVE_THRESHOLD) {
+                        val width = binding.ivPdfPage.width
+                        if (width > 0) {
+                            when {
+                                e.x < width * 0.35f -> binding.viewTapPrev.performClick()
+                                e.x > width * 0.65f -> binding.viewTapNext.performClick()
+                            }
+                        }
+                    }
+                    return true
+                }
+
+                override fun onDoubleTap(e: MotionEvent): Boolean {
+                    if (scaleFactor > ZOOM_ACTIVE_THRESHOLD) {
+                        resetZoom(animate = true)
+                    } else {
+                        scaleFactor = DOUBLE_TAP_ZOOM
+                        val w = binding.ivPdfPage.width
+                        val h = binding.ivPdfPage.height
+                        val maxDx = (w * (scaleFactor - 1f)) / 2f
+                        val maxDy = (h * (scaleFactor - 1f)) / 2f
+                        val targetTx = ((w / 2f - e.x) * (scaleFactor - 1f)).coerceIn(-maxDx, maxDx)
+                        val targetTy = ((h / 2f - e.y) * (scaleFactor - 1f)).coerceIn(-maxDy, maxDy)
+                        binding.ivPdfPage.animate().cancel()
+                        binding.ivPdfPage.animate()
+                            .scaleX(scaleFactor)
+                            .scaleY(scaleFactor)
+                            .translationX(targetTx)
+                            .translationY(targetTy)
+                            .setDuration(200)
+                            .start()
+                    }
+                    return true
+                }
+
+                override fun onScroll(
+                    e1: MotionEvent?,
+                    e2: MotionEvent,
+                    distanceX: Float,
+                    distanceY: Float
+                ): Boolean {
+                    if (scaleFactor > ZOOM_ACTIVE_THRESHOLD && !scaleGestureDetector.isInProgress) {
+                        binding.ivPdfPage.translationX -= distanceX
+                        binding.ivPdfPage.translationY -= distanceY
+                        clampTranslation()
+                        return true
+                    }
+                    return false
+                }
+            }
+        )
+
+        binding.ivPdfPage.setOnTouchListener { _, event ->
+            scaleGestureDetector.onTouchEvent(event)
+            gestureDetector.onTouchEvent(event)
+            true
+        }
+    }
+
+    private fun applyZoomAndClampTranslation() {
+        binding.ivPdfPage.animate().cancel()
+        binding.ivPdfPage.scaleX = scaleFactor
+        binding.ivPdfPage.scaleY = scaleFactor
+        clampTranslation()
+    }
+
+    private fun clampTranslation() {
+        val maxDx = (binding.ivPdfPage.width * (scaleFactor - 1f)).coerceAtLeast(0f) / 2f
+        val maxDy = (binding.ivPdfPage.height * (scaleFactor - 1f)).coerceAtLeast(0f) / 2f
+        binding.ivPdfPage.translationX = binding.ivPdfPage.translationX.coerceIn(-maxDx, maxDx)
+        binding.ivPdfPage.translationY = binding.ivPdfPage.translationY.coerceIn(-maxDy, maxDy)
+    }
+
+    private fun resetZoom(animate: Boolean) {
+        scaleFactor = MIN_ZOOM
+        binding.ivPdfPage.animate().cancel()
+        if (animate) {
+            binding.ivPdfPage.animate()
+                .scaleX(MIN_ZOOM)
+                .scaleY(MIN_ZOOM)
+                .translationX(0f)
+                .translationY(0f)
+                .setDuration(180)
+                .start()
+        } else {
+            binding.ivPdfPage.scaleX = MIN_ZOOM
+            binding.ivPdfPage.scaleY = MIN_ZOOM
+            binding.ivPdfPage.translationX = 0f
+            binding.ivPdfPage.translationY = 0f
+        }
+    }
+
+    private fun getBookmarkKey(): String {
+        val uid = authRepository.currentUser?.uid ?: "guest"
+        val safeBookId = bookId.ifBlank { pdfUrl.hashCode().toString() }
+        return "bookmarks_${uid}_$safeBookId"
+    }
+
+    private fun getBookmarkedPages(): MutableSet<Int> {
+        val prefs = getSharedPreferences(PREFS_BOOKMARKS, Context.MODE_PRIVATE)
+        val raw = prefs.getStringSet(getBookmarkKey(), emptySet()) ?: emptySet()
+        return raw.mapNotNull { it.toIntOrNull() }.filter { it >= 1 }.toMutableSet()
+    }
+
+    private fun saveBookmarkedPages(pages: Set<Int>) {
+        val prefs = getSharedPreferences(PREFS_BOOKMARKS, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putStringSet(getBookmarkKey(), pages.map { it.toString() }.toSet())
+            .apply()
+    }
+
+    private fun updateBookmarkIcon() {
+        val currentPage = currentPageIndex + 1
+        val isBookmarked = totalPages > 0 && getBookmarkedPages().contains(currentPage)
+        val tintColor = ContextCompat.getColor(
+            this,
+            if (isBookmarked) R.color.gold_star else R.color.text_primary
+        )
+        ImageViewCompat.setImageTintList(binding.btnBookmarkPage, ColorStateList.valueOf(tintColor))
+    }
+
+    private fun toggleBookmarkForCurrentPage() {
+        if (totalPages <= 0) {
+            Toast.makeText(this, "Dokumen belum siap", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val currentPage = currentPageIndex + 1
+        val bookmarks = getBookmarkedPages()
+        val added = if (bookmarks.contains(currentPage)) {
+            bookmarks.remove(currentPage)
+            false
+        } else {
+            bookmarks.add(currentPage)
+            true
+        }
+        saveBookmarkedPages(bookmarks)
+        updateBookmarkIcon()
+        val msg = if (added) {
+            "Halaman $currentPage ditandai ke bookmark"
+        } else {
+            "Bookmark halaman $currentPage dihapus"
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showBookmarkListDialog() {
+        val pages = getBookmarkedPages().sorted()
+        if (pages.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Daftar Bookmark")
+                .setMessage("Belum ada halaman yang ditandai untuk buku ini.")
+                .setPositiveButton("Tutup", null)
+                .show()
+            return
+        }
+
+        val items = pages.map { "Halaman $it" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Daftar Bookmark")
+            .setItems(items) { _, which ->
+                if (totalPages <= 0) return@setItems
+                val targetPage = pages[which]
+                val targetIndex = targetPage - 1
+                if (targetIndex > maxAllowedPageIndex) {
+                    Toast.makeText(
+                        this,
+                        "Halaman $targetPage berada di luar batas cuplikan.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    renderPage(targetIndex)
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     private fun resolveAndLoadPdf() {
@@ -301,9 +536,11 @@ class PdfReaderActivity : AppCompatActivity() {
     }
 
     private fun renderPage(pageIndex: Int) {
+        resetZoom(animate = false)
         currentPageIndex = pageIndex.coerceIn(0, (totalPages - 1).coerceAtLeast(0))
         val displayPage = currentPageIndex + 1
         binding.tvPageIndicator.text = "Halaman $displayPage / $totalPages"
+        updateBookmarkIcon()
 
         // Update Slider aman
         if (totalPages > 1 && binding.sliderPage.visibility == View.VISIBLE) {

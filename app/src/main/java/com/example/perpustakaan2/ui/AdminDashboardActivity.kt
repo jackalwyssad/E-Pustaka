@@ -12,6 +12,7 @@ import com.example.perpustakaan2.adapter.AdminBookAdapter
 import com.example.perpustakaan2.data.model.Book
 import com.example.perpustakaan2.data.repository.BookRepository
 import com.example.perpustakaan2.data.repository.CategoryRepository
+import com.example.perpustakaan2.data.repository.LoanRepository
 import com.example.perpustakaan2.data.repository.UserRepository
 import com.example.perpustakaan2.databinding.ActivityAdminDashboardBinding
 import kotlinx.coroutines.flow.collectLatest
@@ -24,6 +25,7 @@ class AdminDashboardActivity : AppCompatActivity() {
     private val bookRepository = BookRepository()
     private val categoryRepository = CategoryRepository()
     private val userRepository = UserRepository()
+    private val loanRepository = LoanRepository()
 
     private lateinit var adminBookAdapter: AdminBookAdapter
 
@@ -70,6 +72,10 @@ class AdminDashboardActivity : AppCompatActivity() {
             startActivity(Intent(this, UserListActivity::class.java))
         }
 
+        binding.cardMonitorLoans.setOnClickListener {
+            startActivity(Intent(this, AdminLoansActivity::class.java))
+        }
+
         binding.fabAddBook.setOnClickListener {
             startActivity(Intent(this, AddEditBookActivity::class.java))
         }
@@ -114,6 +120,12 @@ class AdminDashboardActivity : AppCompatActivity() {
         lifecycleScope.launch {
             userRepository.getAllUsersFlow().collectLatest { users ->
                 binding.tvAdminTotalUsers.text = "${users.size}"
+            }
+        }
+
+        lifecycleScope.launch {
+            loanRepository.getAllActiveLoansFlow().collectLatest { loans ->
+                binding.tvAdminActiveLoansCount.text = "${loans.size} aktif"
             }
         }
     }

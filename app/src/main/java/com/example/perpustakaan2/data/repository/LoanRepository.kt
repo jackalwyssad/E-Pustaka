@@ -193,27 +193,86 @@ class LoanRepository(
                     bookRef.update("stokSesiKilat", newKilat).await()
                 }
             } else {
-                val queueSnap = queueCollection
-                    .whereEqualTo("bookId", returnedLoan.bookId)
-                    .whereEqualTo("status", Constants.STATUS_MENUNGGU)
-                    .get()
-                    .await()
+                var newAvailable = 0
+                if (bookDoc.exists()) {
+                    val currentAvailable = bookDoc.getLong("stokTersedia")?.toInt() ?: 0
+                    val maxStock = bookDoc.getLong("stokMaksimal")?.toInt() ?: 15
+                    newAvailable = (currentAvailable + 1).coerceAtMost(maxStock)
+                    bookRef.update("stokTersedia", newAvailable).await()
+                }
 
-                val nextUserDoc = queueSnap.documents.minByOrNull { it.getLong("nomorUrut") ?: Long.MAX_VALUE }
-                if (nextUserDoc != null) {
-                    nextUserDoc.reference.update("status", Constants.STATUS_TERSEDIA).await()
-                } else {
-                    if (bookDoc.exists()) {
-                        val currentAvailable = bookDoc.getLong("stokTersedia")?.toInt() ?: 0
-                        val maxStock = bookDoc.getLong("stokMaksimal")?.toInt() ?: 15
-                        val newAvailable = (currentAvailable + 1).coerceAtMost(maxStock)
-                        bookRef.update("stokTersedia", newAvailable).await()
+                if (newAvailable > 0) {
+                    val queueSnap = queueCollection
+                        .whereEqualTo("bookId", returnedLoan.bookId)
+                        .whereEqualTo("status", Constants.STATUS_MENUNGGU)
+                        .get()
+                        .await()
+
+                    val nextUserDoc = queueSnap.documents.minByOrNull { doc ->
+                        doc.getLong("tanggalAntri")
+                            ?: doc.getLong("tanggalDaftar")
+                            ?: doc.getLong("nomorUrut")
+                            ?: Long.MAX_VALUE
+                    }
+                    if (nextUserDoc != null) {
+                        val now = System.currentTimeMillis()
+                        val batasKonfirmasi = now + (Constants.BATAS_KONFIRMASI_ANTRIAN_JAM * Constants.MILLIS_PER_HOUR)
+                        nextUserDoc.reference.update(
+                            mapOf(
+                                "status" to Constants.STATUS_TERSEDIA,
+                                "batasKonfirmasi" to batasKonfirmasi
+                            )
+                        ).await()
                     }
                 }
             }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(Exception("Gagal mengembalikan buku: ${e.localizedMessage ?: e.message}"))
+        }
+    }
+
+    suspend fun extendLoan(loanId: String): Result<Unit> {
+        return try {
+            val loanRef = loansCollection.document(loanId)
+            val loanDoc = loanRef.get().await()
+            if (!loanDoc.exists()) {
+                throw Exception("Data peminjaman tidak ditemukan.")
+            }
+
+            val loan = Loan.fromSnapshot(loanDoc)
+            if (loan.tipe != Constants.TIPE_PINJAM) {
+                throw Exception("Sesi baca kilat tidak dapat diperpanjang.")
+            }
+            if (loan.status == Constants.STATUS_DIPERPANJANG) {
+                throw Exception("Pinjaman ini sudah pernah diperpanjang.")
+            }
+            if (loan.status != Constants.STATUS_AKTIF) {
+                throw Exception("Hanya pinjaman aktif yang dapat diperpanjang.")
+            }
+
+            val waitingQueue = queueCollection
+                .whereEqualTo("bookId", loan.bookId)
+                .whereEqualTo("status", Constants.STATUS_MENUNGGU)
+                .limit(1)
+                .get()
+                .await()
+
+            if (!waitingQueue.isEmpty) {
+                throw Exception("Tidak dapat memperpanjang karena masih ada pembaca lain dalam antrian buku ini.")
+            }
+
+            val newDueDate = loan.tanggalJatuhTempo + (Constants.MASA_PERPANJANG_HARI * Constants.MILLIS_PER_DAY)
+            loanRef.update(
+                mapOf(
+                    "tanggalJatuhTempo" to newDueDate,
+                    "status" to Constants.STATUS_DIPERPANJANG
+                )
+            ).await()
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(Exception(Constants.translateError(e)))
         }
     }
 
@@ -267,17 +326,16 @@ class LoanRepository(
         }
     }
 
-    suspend fun checkAndAutoExpireKilatLoans(userId: String? = null) {
+    suspend fun checkAndAutoExpireLoans(userId: String? = null) {
         try {
+            val activeStatuses = listOf(Constants.STATUS_AKTIF, Constants.STATUS_DIPERPANJANG)
             val query = if (!userId.isNullOrBlank()) {
                 loansCollection
                     .whereEqualTo("userId", userId)
-                    .whereEqualTo("status", Constants.STATUS_AKTIF)
-                    .whereEqualTo("tipe", Constants.TIPE_KILAT)
+                    .whereIn("status", activeStatuses)
             } else {
                 loansCollection
-                    .whereEqualTo("status", Constants.STATUS_AKTIF)
-                    .whereEqualTo("tipe", Constants.TIPE_KILAT)
+                    .whereIn("status", activeStatuses)
             }
 
             val snapshot = query.get().await()
@@ -290,6 +348,10 @@ class LoanRepository(
                 }
             }
         } catch (_: Exception) {}
+    }
+
+    suspend fun checkAndAutoExpireKilatLoans(userId: String? = null) {
+        checkAndAutoExpireLoans(userId)
     }
 
     fun getActiveLoansFlow(userId: String): Flow<List<Loan>> = callbackFlow {
@@ -305,14 +367,15 @@ class LoanRepository(
                     Loan.fromSnapshot(doc)
                 } ?: emptyList()
 
-                // Deteksi sesi kilat yang sudah lewat 2 jam
-                val (expiredKilat, activeList) = list.partition {
-                    it.tipe == Constants.TIPE_KILAT && it.status == Constants.STATUS_AKTIF && it.tanggalJatuhTempo in 1..now
+                // Deteksi pinjaman (kilat maupun reguler 7 hari/diperpanjang) yang sudah lewat jatuh tempo
+                val (expiredLoans, activeList) = list.partition {
+                    (it.status == Constants.STATUS_AKTIF || it.status == Constants.STATUS_DIPERPANJANG) &&
+                        it.tanggalJatuhTempo in 1..now
                 }
 
-                if (expiredKilat.isNotEmpty()) {
+                if (expiredLoans.isNotEmpty()) {
                     launch(Dispatchers.IO) {
-                        for (exp in expiredKilat) {
+                        for (exp in expiredLoans) {
                             try { returnBook(exp.id) } catch (_: Exception) {}
                         }
                     }
@@ -321,6 +384,22 @@ class LoanRepository(
                 val active = activeList.filter { it.status == Constants.STATUS_AKTIF || it.status == Constants.STATUS_DIPERPANJANG }
                     .sortedByDescending { it.tanggalPinjam }
                 trySend(active)
+            }
+        awaitClose { listener.remove() }
+    }
+
+    fun getAllActiveLoansFlow(): Flow<List<Loan>> = callbackFlow {
+        val listener = loansCollection
+            .whereIn("status", listOf(Constants.STATUS_AKTIF, Constants.STATUS_DIPERPANJANG))
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    trySend(emptyList())
+                    return@addSnapshotListener
+                }
+                val list = snapshot?.documents?.mapNotNull { doc ->
+                    Loan.fromSnapshot(doc)
+                } ?: emptyList()
+                trySend(list.sortedBy { it.tanggalJatuhTempo })
             }
         awaitClose { listener.remove() }
     }
@@ -351,7 +430,7 @@ class LoanRepository(
             val active = docs.documents.mapNotNull { Loan.fromSnapshot(it) }
                 .firstOrNull { it.status == Constants.STATUS_AKTIF || it.status == Constants.STATUS_DIPERPANJANG }
 
-            if (active != null && active.tipe == Constants.TIPE_KILAT && active.tanggalJatuhTempo in 1..System.currentTimeMillis()) {
+            if (active != null && active.tanggalJatuhTempo in 1..System.currentTimeMillis()) {
                 returnBook(active.id)
                 null
             } else {

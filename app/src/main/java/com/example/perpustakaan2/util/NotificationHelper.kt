@@ -1,0 +1,145 @@
+package com.example.perpustakaan2.util
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.perpustakaan2.R
+import com.example.perpustakaan2.data.model.Loan
+import com.example.perpustakaan2.data.model.QueueEntry
+import com.example.perpustakaan2.ui.MainActivity
+import java.util.Calendar
+
+object NotificationHelper {
+
+    const val CHANNEL_ID = "epustaka_reminders"
+    private const val CHANNEL_NAME = "Pengingat Peminjaman & Antrian"
+    private const val CHANNEL_DESC = "Notifikasi pengingat batas waktu pinjaman, sesi kilat, dan ketersediaan antrian buku"
+    private const val PREFS_NAME = "epustaka_notification_prefs"
+    private const val KEY_PERMISSION_ASKED = "asked_post_notifications"
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    CHANNEL_NAME,
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = CHANNEL_DESC
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    fun hasAskedPermission(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_PERMISSION_ASKED, false)
+    }
+
+    fun markPermissionAsked(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_PERMISSION_ASKED, true).apply()
+    }
+
+    fun notifyLoanDueSoon(context: Context, loan: Loan, remainingMillis: Long) {
+        if (remainingMillis <= 0L) return
+
+        val isKilat = loan.tipe == Constants.TIPE_KILAT
+        val dedupKey = "loan_${loan.id}_${loan.tipe}"
+        val notificationId = dedupKey.hashCode()
+
+        val title: String
+        val message: String
+        if (isKilat) {
+            val remainingMinutes = ((remainingMillis + 59_999L) / 60_000L).coerceAtLeast(1L)
+            title = "Sesi Baca Kilat Hampir Berakhir"
+            message = "Sesi kilat \"${loan.judulBuku}\" tersisa $remainingMinutes menit lagi."
+        } else {
+            val remainingHours = ((remainingMillis + Constants.MILLIS_PER_HOUR - 1L) / Constants.MILLIS_PER_HOUR).coerceAtLeast(1L)
+            title = "Pengingat Pengembalian Buku"
+            message = "Masa pinjam \"${loan.judulBuku}\" tersisa $remainingHours jam lagi."
+        }
+
+        showReminder(context, dedupKey, notificationId, title, message)
+    }
+
+    fun notifyQueueAvailable(context: Context, queue: QueueEntry) {
+        val dedupKey = "queue_${queue.id}"
+        val notificationId = dedupKey.hashCode()
+        val title = "Buku Antrian Tersedia"
+        val message = "\"${queue.judulBuku}\" sudah tersedia untuk Anda klaim sekarang."
+
+        showReminder(context, dedupKey, notificationId, title, message)
+    }
+
+    fun showReminder(
+        context: Context,
+        dedupKey: String,
+        notificationId: Int,
+        title: String,
+        message: String
+    ) {
+        if (!hasNotificationPermission(context)) return
+
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val todayKey = currentDayKey()
+        if (prefs.getInt(dedupKey, -1) == todayKey) {
+            return
+        }
+
+        ensureChannel(context)
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_book)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+            prefs.edit().putInt(dedupKey, todayKey).apply()
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently
+        }
+    }
+
+    private fun currentDayKey(): Int {
+        val cal = Calendar.getInstance()
+        return cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
+    }
+}

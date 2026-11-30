@@ -72,6 +72,9 @@ class BookshelfFragment : Fragment() {
             },
             onReturnClick = { loan ->
                 showReturnDialog(loan)
+            },
+            onExtendClick = { loan ->
+                showExtendDialog(loan)
             }
         )
         binding.rvActiveLoans.apply {
@@ -158,6 +161,27 @@ class BookshelfFragment : Fragment() {
                         },
                         onFailure = { e ->
                             Toast.makeText(requireContext(), "Gagal: ${e.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun showExtendDialog(loan: Loan) {
+        AlertDialog.Builder(requireContext())
+            .setTitle("Perpanjang Pinjaman")
+            .setMessage("Perpanjang masa pinjam buku \"${loan.judulBuku}\" selama 3 hari? (Hanya dapat dilakukan 1 kali jika tidak ada antrian)")
+            .setPositiveButton("Perpanjang +3 Hari") { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val result = loanRepository.extendLoan(loan.id)
+                    result.fold(
+                        onSuccess = {
+                            Toast.makeText(requireContext(), "Pinjaman berhasil diperpanjang 3 hari", Toast.LENGTH_SHORT).show()
+                        },
+                        onFailure = { e ->
+                            Toast.makeText(requireContext(), "Gagal: ${e.message}", Toast.LENGTH_LONG).show()
                         }
                     )
                 }

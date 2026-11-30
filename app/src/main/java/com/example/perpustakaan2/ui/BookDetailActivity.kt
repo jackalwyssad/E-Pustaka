@@ -114,6 +114,42 @@ class BookDetailActivity : AppCompatActivity() {
             )
         }
 
+        binding.btnExtendLoanDetail.setOnClickListener {
+            val loan = activeLoan ?: return@setOnClickListener
+            AlertDialog.Builder(this)
+                .setTitle("Perpanjang Pinjaman")
+                .setMessage("Perpanjang masa pinjam buku \"${loan.judulBuku}\" selama 3 hari? (Hanya dapat dilakukan 1 kali jika tidak ada antrian)")
+                .setPositiveButton("Perpanjang (+3 Hari)") { _, _ ->
+                    binding.btnExtendLoanDetail.isEnabled = false
+                    lifecycleScope.launch {
+                        try {
+                            val res = loanRepository.extendLoan(loan.id)
+                            res.fold(
+                                onSuccess = {
+                                    Toast.makeText(
+                                        this@BookDetailActivity,
+                                        "Masa pinjam berhasil diperpanjang 3 hari!",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    refreshBook()
+                                },
+                                onFailure = { e ->
+                                    Toast.makeText(
+                                        this@BookDetailActivity,
+                                        "Gagal: ${e.message}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            )
+                        } finally {
+                            binding.btnExtendLoanDetail.isEnabled = true
+                        }
+                    }
+                }
+                .setNegativeButton("Batal", null)
+                .show()
+        }
+
         binding.btnReturnBookDetail.setOnClickListener {
             val loan = activeLoan ?: return@setOnClickListener
             val isKilat = loan.tipe == Constants.TIPE_KILAT
@@ -389,8 +425,10 @@ class BookDetailActivity : AppCompatActivity() {
             val loan = activeLoan!!
             val now = System.currentTimeMillis()
 
-            // Jika sesi kilat telah lewat 2 jam, otomatis kembalikan
-            if (loan.tipe == Constants.TIPE_KILAT && loan.tanggalJatuhTempo in 1..now) {
+            // Jika pinjaman (kilat maupun reguler/diperpanjang) telah melewati jatuh tempo, otomatis kembalikan
+            if ((loan.status == Constants.STATUS_AKTIF || loan.status == Constants.STATUS_DIPERPANJANG) &&
+                loan.tanggalJatuhTempo in 1..now
+            ) {
                 if (!isAutoReturningKilat) {
                     isAutoReturningKilat = true
                     lifecycleScope.launch {
@@ -408,6 +446,13 @@ class BookDetailActivity : AppCompatActivity() {
 
             binding.btnContinueReading.visibility = View.VISIBLE
             binding.btnReturnBookDetail.visibility = View.VISIBLE
+            binding.btnExtendLoanDetail.visibility = if (
+                loan.tipe == Constants.TIPE_PINJAM && loan.status == Constants.STATUS_AKTIF
+            ) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
 
             if (loan.tipe == Constants.TIPE_KILAT) {
                 val remainingMinutes = ((loan.tanggalJatuhTempo - now) / 60000).coerceAtLeast(0)
@@ -427,6 +472,7 @@ class BookDetailActivity : AppCompatActivity() {
         }
 
         binding.btnReturnBookDetail.visibility = View.GONE
+        binding.btnExtendLoanDetail.visibility = View.GONE
         binding.btnContinueReading.visibility = View.GONE
 
         if (activeQueue != null) {

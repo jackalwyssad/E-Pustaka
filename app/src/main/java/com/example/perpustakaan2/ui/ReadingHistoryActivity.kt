@@ -55,12 +55,51 @@ class ReadingHistoryActivity : AppCompatActivity() {
                 }
                 startActivity(intent)
             },
-            onReturnClick = {}
+            onReturnClick = { loan ->
+                showReturnDialog(loan)
+            }
         )
         binding.rvHistory.apply {
             layoutManager = LinearLayoutManager(this@ReadingHistoryActivity)
             adapter = loanAdapter
         }
+    }
+
+    private fun showReturnDialog(loan: com.example.perpustakaan2.data.model.Loan) {
+        val isKilat = loan.tipe == com.example.perpustakaan2.util.Constants.TIPE_KILAT
+        val title = if (isKilat) "Akhiri Sesi Kilat" else "Kembalikan Buku"
+        val message = if (isKilat) {
+            "Apakah Anda ingin mengakhiri Sesi Baca Kilat untuk buku \"${loan.judulBuku}\" sekarang?"
+        } else {
+            "Apakah Anda yakin ingin mengembalikan buku \"${loan.judulBuku}\"?"
+        }
+
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(if (isKilat) "Akhiri Sesi" else "Kembalikan") { _, _ ->
+                lifecycleScope.launch {
+                    val result = loanRepository.returnBook(loan.id)
+                    result.fold(
+                        onSuccess = {
+                            android.widget.Toast.makeText(
+                                this@ReadingHistoryActivity,
+                                if (isKilat) "Sesi kilat diakhiri & buku dikembalikan" else "Buku berhasil dikembalikan",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        onFailure = { e ->
+                            android.widget.Toast.makeText(
+                                this@ReadingHistoryActivity,
+                                "Gagal: ${e.message}",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    )
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     private fun observeHistory() {

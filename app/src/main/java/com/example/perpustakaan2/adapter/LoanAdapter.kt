@@ -47,12 +47,18 @@ class LoanAdapter(
                 if (isStillActive) {
                     binding.btnReadLoan.visibility = android.view.View.VISIBLE
                     binding.btnReadLoan.text = "Lanjut Baca"
+                    binding.btnReturnLoan.visibility = android.view.View.VISIBLE
+                    binding.btnReturnLoan.text = if (loan.tipe == com.example.perpustakaan2.util.Constants.TIPE_KILAT) {
+                        "Akhiri Sesi"
+                    } else {
+                        "Kembalikan"
+                    }
                 } else {
                     binding.btnReadLoan.visibility = android.view.View.GONE
+                    binding.btnReturnLoan.visibility = android.view.View.GONE
                 }
                 binding.tvLoanDueDate.text = "Dipinjam: ${dateFormat.format(Date(loan.tanggalPinjam))} (${loan.tipe.uppercase()})"
                 binding.tvReadingProgress.text = "Terakhir dibaca: Hal ${loan.halamanTerakhir}"
-                binding.btnReturnLoan.visibility = android.view.View.GONE
                 binding.btnExtendLoan.visibility = android.view.View.GONE
             } else {
                 if (loan.tipe == com.example.perpustakaan2.util.Constants.TIPE_KILAT) {

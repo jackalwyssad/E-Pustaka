@@ -249,8 +249,17 @@ class BookDetailActivity : AppCompatActivity() {
                     try {
                         val res = queueRepository.joinQueue(uid, book)
                         res.fold(
-                            onSuccess = {
-                                Toast.makeText(this@BookDetailActivity, "Anda telah masuk dalam antrian peminjaman", Toast.LENGTH_SHORT).show()
+                            onSuccess = { queuePos ->
+                                activeQueue = QueueEntry(
+                                    userId = uid,
+                                    bookId = book.id,
+                                    judulBuku = book.judul,
+                                    urlSampul = book.urlSampul,
+                                    nomorUrut = queuePos,
+                                    status = Constants.STATUS_MENUNGGU
+                                )
+                                updateLoanAndQueueUI()
+                                Toast.makeText(this@BookDetailActivity, "Anda telah masuk dalam antrian peminjaman (#$queuePos)", Toast.LENGTH_SHORT).show()
                                 refreshBook()
                             },
                             onFailure = { e ->
@@ -272,6 +281,8 @@ class BookDetailActivity : AppCompatActivity() {
                     val res = queueRepository.cancelQueue(queue.id, queue.bookId)
                     res.fold(
                         onSuccess = {
+                            activeQueue = null
+                            updateLoanAndQueueUI()
                             Toast.makeText(this@BookDetailActivity, "Antrian berhasil dibatalkan", Toast.LENGTH_SHORT).show()
                             refreshBook()
                         },
@@ -329,6 +340,9 @@ class BookDetailActivity : AppCompatActivity() {
                 if (error == null && snapshot != null) {
                     if (snapshot.exists()) {
                         bookExistedInFirestore = true
+                        val updatedBook = Book.fromSnapshot(snapshot)
+                        currentBook = updatedBook
+                        bindBook(updatedBook)
                     } else if (bookExistedInFirestore) {
                         if (!isFinishing && !isDestroyed) {
                             finish()
@@ -477,9 +491,14 @@ class BookDetailActivity : AppCompatActivity() {
 
         if (activeQueue != null) {
             binding.cardQueueActive.visibility = View.VISIBLE
-            binding.tvUserQueuePosition.text = "Nomor Urut Antrian Anda: #${activeQueue?.nomorUrut}"
+            binding.tvUserQueuePosition.text = if (activeQueue?.status == Constants.STATUS_TERSEDIA) {
+                "Giliran Anda telah tiba! Segera klaim buku di menu Rak Buku -> Antrian."
+            } else {
+                "Nomor Urut Antrian Anda: #${activeQueue?.nomorUrut}"
+            }
             binding.btnBorrowBook.visibility = View.GONE
             binding.btnQuickSession.visibility = View.GONE
+            binding.tvQueueNotice.visibility = View.GONE
             return
         }
 

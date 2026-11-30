@@ -186,12 +186,14 @@ class LoanRepository(
             val bookDoc = bookRef.get().await()
 
             if (returnedLoan.tipe == Constants.TIPE_KILAT) {
+                var newKilat = 0
                 if (bookDoc.exists()) {
                     val currentKilat = bookDoc.getLong("stokSesiKilat")?.toInt() ?: 0
                     val maxKilat = bookDoc.getLong("stokMaksimal")?.toInt() ?: 15
-                    val newKilat = (currentKilat + 1).coerceAtMost(maxKilat)
+                    newKilat = (currentKilat + 1).coerceAtMost(maxKilat)
                     bookRef.update("stokSesiKilat", newKilat).await()
                 }
+                promoteNextQueuedUser(bookDoc, bookRef, returnedLoan, Constants.TIPE_KILAT, newKilat)
             } else {
                 var newAvailable = 0
                 if (bookDoc.exists()) {
@@ -200,80 +202,96 @@ class LoanRepository(
                     newAvailable = (currentAvailable + 1).coerceAtMost(maxStock)
                     bookRef.update("stokTersedia", newAvailable).await()
                 }
-
-                if (newAvailable > 0 && bookDoc.exists()) {
-                    val queueSnap = queueCollection
-                        .whereEqualTo("bookId", returnedLoan.bookId)
-                        .whereEqualTo("status", Constants.STATUS_MENUNGGU)
-                        .get()
-                        .await()
-
-                    val sortedQueue = queueSnap.documents.sortedBy { doc ->
-                        doc.getLong("tanggalAntri")
-                            ?: doc.getLong("tanggalDaftar")
-                            ?: doc.getLong("nomorUrut")
-                            ?: Long.MAX_VALUE
-                    }
-
-                    val currentBook = Book.fromSnapshot(bookDoc)
-                    for (nextUserDoc in sortedQueue) {
-                        val queuedUserId = nextUserDoc.getString("userId") ?: continue
-                        val userActiveLoans = loansCollection
-                            .whereEqualTo("userId", queuedUserId)
-                            .whereEqualTo("status", Constants.STATUS_AKTIF)
-                            .whereEqualTo("tipe", Constants.TIPE_PINJAM)
-                            .get()
-                            .await()
-
-                        val alreadyBorrowing = userActiveLoans.documents.any {
-                            it.getString("bookId") == returnedLoan.bookId
-                        }
-                        if (alreadyBorrowing || userActiveLoans.size() >= Constants.BATAS_PINJAM_AKTIF) {
-                            continue
-                        }
-
-                        // Otomatis pinjamkan buku ke pengantre pertama yang memenuhi syarat
-                        val now = System.currentTimeMillis()
-                        val dueDate = now + (Constants.MASA_PINJAM_HARI * Constants.MILLIS_PER_DAY)
-                        val autoLoanRef = loansCollection.document()
-                        val autoLoan = Loan(
-                            id = autoLoanRef.id,
-                            userId = queuedUserId,
-                            bookId = returnedLoan.bookId,
-                            judulBuku = currentBook.judul.ifBlank { returnedLoan.judulBuku },
-                            urlSampul = currentBook.urlSampul.ifBlank { returnedLoan.urlSampul },
-                            tipe = Constants.TIPE_PINJAM,
-                            tanggalPinjam = now,
-                            tanggalJatuhTempo = dueDate,
-                            terakhirDibaca = now,
-                            halamanTerakhir = 1,
-                            jumlahHalaman = currentBook.jumlahHalaman,
-                            status = Constants.STATUS_AKTIF,
-                            urlPdf = currentBook.urlPdf.ifBlank { returnedLoan.urlPdf }
-                        )
-                        autoLoanRef.set(autoLoan).await()
-
-                        bookRef.update(
-                            mapOf(
-                                "stokTersedia" to (newAvailable - 1).coerceAtLeast(0),
-                                "jumlahPeminjam" to (currentBook.jumlahPeminjam + 1),
-                                "jumlahAntrian" to (currentBook.jumlahAntrian - 1).coerceAtLeast(0)
-                            )
-                        ).await()
-
-                        nextUserDoc.reference.update(
-                            mapOf(
-                                "status" to "dipinjam",
-                                "tanggalDipinjamOtomatis" to now
-                            )
-                        ).await()
-                        break
-                    }
-                }
+                promoteNextQueuedUser(bookDoc, bookRef, returnedLoan, Constants.TIPE_PINJAM, newAvailable)
             }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(Exception("Gagal mengembalikan buku: ${e.localizedMessage ?: e.message}"))
+        }
+    }
+
+    private suspend fun promoteNextQueuedUser(
+        bookDoc: com.google.firebase.firestore.DocumentSnapshot,
+        bookRef: com.google.firebase.firestore.DocumentReference,
+        returnedLoan: Loan,
+        tipe: String,
+        newAvailable: Int
+    ) {
+        if (newAvailable <= 0 || !bookDoc.exists()) return
+        val queueSnap = queueCollection
+            .whereEqualTo("bookId", returnedLoan.bookId)
+            .whereEqualTo("status", Constants.STATUS_MENUNGGU)
+            .get()
+            .await()
+
+        val sortedQueue = queueSnap.documents
+            .filter { (it.getString("tipe") ?: Constants.TIPE_PINJAM) == tipe }
+            .sortedBy { doc ->
+                doc.getLong("tanggalAntri")
+                    ?: doc.getLong("tanggalDaftar")
+                    ?: doc.getLong("nomorUrut")
+                    ?: Long.MAX_VALUE
+            }
+
+        val currentBook = Book.fromSnapshot(bookDoc)
+        for (nextUserDoc in sortedQueue) {
+            val queuedUserId = nextUserDoc.getString("userId") ?: continue
+            val userActiveLoans = loansCollection
+                .whereEqualTo("userId", queuedUserId)
+                .whereEqualTo("status", Constants.STATUS_AKTIF)
+                .whereEqualTo("tipe", tipe)
+                .get()
+                .await()
+
+            val alreadyBorrowing = userActiveLoans.documents.any {
+                it.getString("bookId") == returnedLoan.bookId
+            }
+            if (alreadyBorrowing) continue
+            if (tipe == Constants.TIPE_PINJAM && userActiveLoans.size() >= Constants.BATAS_PINJAM_AKTIF) {
+                continue
+            }
+
+            val now = System.currentTimeMillis()
+            val dueDate = if (tipe == Constants.TIPE_KILAT) {
+                now + (Constants.MASA_SESI_KILAT_JAM * Constants.MILLIS_PER_HOUR)
+            } else {
+                now + (Constants.MASA_PINJAM_HARI * Constants.MILLIS_PER_DAY)
+            }
+
+            val autoLoanRef = loansCollection.document()
+            val autoLoan = Loan(
+                id = autoLoanRef.id,
+                userId = queuedUserId,
+                bookId = returnedLoan.bookId,
+                judulBuku = currentBook.judul.ifBlank { returnedLoan.judulBuku },
+                urlSampul = currentBook.urlSampul.ifBlank { returnedLoan.urlSampul },
+                tipe = tipe,
+                tanggalPinjam = now,
+                tanggalJatuhTempo = dueDate,
+                terakhirDibaca = now,
+                halamanTerakhir = 1,
+                jumlahHalaman = currentBook.jumlahHalaman,
+                status = Constants.STATUS_AKTIF,
+                urlPdf = currentBook.urlPdf.ifBlank { returnedLoan.urlPdf }
+            )
+            autoLoanRef.set(autoLoan).await()
+
+            val stockField = if (tipe == Constants.TIPE_KILAT) "stokSesiKilat" else "stokTersedia"
+            bookRef.update(
+                mapOf(
+                    stockField to (newAvailable - 1).coerceAtLeast(0),
+                    "jumlahPeminjam" to (currentBook.jumlahPeminjam + 1),
+                    "jumlahAntrian" to (currentBook.jumlahAntrian - 1).coerceAtLeast(0)
+                )
+            ).await()
+
+            nextUserDoc.reference.update(
+                mapOf(
+                    "status" to "dipinjam",
+                    "tanggalDipinjamOtomatis" to now
+                )
+            ).await()
+            break
         }
     }
 

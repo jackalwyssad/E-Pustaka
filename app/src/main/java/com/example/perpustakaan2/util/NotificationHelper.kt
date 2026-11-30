@@ -99,8 +99,13 @@ object NotificationHelper {
         val onceKey = "auto_borrowed_${queue.id}"
         if (prefs.getBoolean(onceKey, false)) return
 
-        val title = "Buku Antrian Otomatis Dipinjam"
-        val message = "\"${queue.judulBuku}\" telah dikembalikan dan otomatis masuk ke Rak Buku Anda selama 7 hari."
+        val isKilat = queue.tipe == Constants.TIPE_KILAT
+        val title = if (isKilat) "Sesi Kilat Antrian Aktif" else "Buku Antrian Otomatis Dipinjam"
+        val message = if (isKilat) {
+            "Slot Sesi Kilat \"${queue.judulBuku}\" telah tersedia dan otomatis aktif selama 2 jam di Rak Buku Anda."
+        } else {
+            "\"${queue.judulBuku}\" telah dikembalikan dan otomatis masuk ke Rak Buku Anda selama 7 hari."
+        }
         showReminder(
             context = context,
             dedupKey = onceKey,

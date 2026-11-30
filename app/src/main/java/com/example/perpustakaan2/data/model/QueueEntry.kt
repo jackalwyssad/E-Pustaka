@@ -10,7 +10,8 @@ data class QueueEntry(
     val urlSampul: String = "",
     val nomorUrut: Int = 0,
     val tanggalDaftar: Long = System.currentTimeMillis(),
-    val status: String = "menunggu"
+    val status: String = "menunggu",
+    val tipe: String = "pinjam"
 ) {
     val bookTitle: String get() = judulBuku
     val bookCoverUrl: String get() = urlSampul
@@ -37,7 +38,8 @@ data class QueueEntry(
                 urlSampul = data["urlSampul"]?.toString() ?: "",
                 nomorUrut = nomor,
                 tanggalDaftar = tgl,
-                status = data["status"]?.toString() ?: "menunggu"
+                status = data["status"]?.toString() ?: "menunggu",
+                tipe = data["tipe"]?.toString()?.ifBlank { "pinjam" } ?: "pinjam"
             )
         }
     }

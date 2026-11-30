@@ -22,7 +22,8 @@ class QueueAdapter(
 
         fun bind(queue: QueueEntry) {
             binding.tvQueueTitle.text = queue.bookTitle
-            binding.tvQueueNumber.text = "Nomor Urut Antrian: #${queue.position}"
+            val typeLabel = if (queue.tipe == Constants.TIPE_KILAT) "Sesi Kilat (2 Jam)" else "Reguler (7 Hari)"
+            binding.tvQueueNumber.text = "Nomor Urut Antrian: #${queue.position} • $typeLabel"
             val isReady = queue.status == Constants.STATUS_TERSEDIA
             binding.tvQueueEstimate.text = if (isReady) {
                 "Buku sudah tersedia! Segera klaim sebelum hangus."

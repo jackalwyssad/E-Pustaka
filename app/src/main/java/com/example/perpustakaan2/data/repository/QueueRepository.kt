@@ -17,7 +17,7 @@ class QueueRepository(
     private val queueCollection = firestore.collection(Constants.COLLECTION_QUEUE)
     private val booksCollection = firestore.collection(Constants.COLLECTION_BOOKS)
 
-    suspend fun joinQueue(userId: String, book: Book): Result<Int> {
+    suspend fun joinQueue(userId: String, book: Book, tipe: String = Constants.TIPE_PINJAM): Result<Int> {
         return try {
             val effectiveBookId = book.id.ifBlank {
                 throw Exception("Identitas buku tidak valid.")
@@ -31,7 +31,8 @@ class QueueRepository(
 
             val alreadyInQueue = existingQueue.documents.any {
                 val status = it.getString("status")
-                status == Constants.STATUS_MENUNGGU || status == Constants.STATUS_TERSEDIA
+                val entryTipe = it.getString("tipe") ?: Constants.TIPE_PINJAM
+                entryTipe == tipe && (status == Constants.STATUS_MENUNGGU || status == Constants.STATUS_TERSEDIA)
             }
             if (alreadyInQueue) {
                 throw Exception("Anda sudah terdaftar dalam antrian buku ini.")
@@ -43,7 +44,10 @@ class QueueRepository(
                 .get()
                 .await()
 
-            val nextNumber = activeQueuesSnapshot.size() + 1
+            val sameTypeWaiting = activeQueuesSnapshot.documents.count {
+                (it.getString("tipe") ?: Constants.TIPE_PINJAM) == tipe
+            }
+            val nextNumber = sameTypeWaiting + 1
             val queueRef = queueCollection.document()
 
             val entry = QueueEntry(
@@ -54,7 +58,8 @@ class QueueRepository(
                 urlSampul = book.urlSampul,
                 nomorUrut = nextNumber,
                 tanggalDaftar = System.currentTimeMillis(),
-                status = Constants.STATUS_MENUNGGU
+                status = Constants.STATUS_MENUNGGU,
+                tipe = tipe
             )
 
             queueRef.set(entry).await()
@@ -66,7 +71,9 @@ class QueueRepository(
                 bookRef.update("jumlahAntrian", currentQueueCount + 1).await()
             }
 
-            bookRepository.recalculateDynamicStock(effectiveBookId)
+            if (tipe == Constants.TIPE_PINJAM) {
+                bookRepository.recalculateDynamicStock(effectiveBookId)
+            }
 
             Result.success(nextNumber)
         } catch (e: Exception) {

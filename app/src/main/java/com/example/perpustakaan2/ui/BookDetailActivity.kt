@@ -202,16 +202,39 @@ class BookDetailActivity : AppCompatActivity() {
             binding.btnQuickSession.isEnabled = false
             lifecycleScope.launch {
                 try {
-                    val res = loanRepository.startQuickSession(uid, book)
-                    res.fold(
-                        onSuccess = {
-                            Toast.makeText(this@BookDetailActivity, "Sesi Baca Kilat (2 Jam) Dimulai!", Toast.LENGTH_SHORT).show()
-                            refreshBook()
-                        },
-                        onFailure = { e ->
-                            Toast.makeText(this@BookDetailActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show()
-                        }
-                    )
+                    if (book.stokSesiKilat > 0) {
+                        val res = loanRepository.startQuickSession(uid, book)
+                        res.fold(
+                            onSuccess = {
+                                Toast.makeText(this@BookDetailActivity, "Sesi Baca Kilat (2 Jam) Dimulai!", Toast.LENGTH_SHORT).show()
+                                refreshBook()
+                            },
+                            onFailure = { e ->
+                                Toast.makeText(this@BookDetailActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show()
+                            }
+                        )
+                    } else {
+                        val res = queueRepository.joinQueue(uid, book, Constants.TIPE_KILAT)
+                        res.fold(
+                            onSuccess = { queuePos ->
+                                activeQueue = QueueEntry(
+                                    userId = uid,
+                                    bookId = book.id,
+                                    judulBuku = book.judul,
+                                    urlSampul = book.urlSampul,
+                                    nomorUrut = queuePos,
+                                    status = Constants.STATUS_MENUNGGU,
+                                    tipe = Constants.TIPE_KILAT
+                                )
+                                updateLoanAndQueueUI()
+                                Toast.makeText(this@BookDetailActivity, "Anda telah masuk antrian Sesi Kilat (#$queuePos)", Toast.LENGTH_SHORT).show()
+                                refreshBook()
+                            },
+                            onFailure = { e ->
+                                Toast.makeText(this@BookDetailActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show()
+                            }
+                        )
+                    }
                 } finally {
                     binding.btnQuickSession.isEnabled = true
                 }
@@ -492,14 +515,17 @@ class BookDetailActivity : AppCompatActivity() {
 
         if (activeQueue != null) {
             binding.cardQueueActive.visibility = View.VISIBLE
+            val isKilatQueue = activeQueue?.tipe == Constants.TIPE_KILAT
+            val queueLabel = if (isKilatQueue) "Antrian Sesi Kilat" else "Antrian Reguler"
             binding.tvUserQueuePosition.text = if (activeQueue?.status == Constants.STATUS_TERSEDIA) {
                 "Giliran Anda telah tiba! Segera klaim buku di menu Rak Buku -> Antrian."
             } else {
-                "Nomor Urut Antrian Anda: #${activeQueue?.nomorUrut}"
+                "$queueLabel — Nomor Urut Anda: #${activeQueue?.nomorUrut}"
             }
             binding.btnBorrowBook.visibility = View.GONE
             binding.btnQuickSession.visibility = View.GONE
             binding.tvQueueNotice.visibility = View.GONE
+            binding.tvKilatNotice.visibility = View.GONE
             return
         }
 
@@ -515,16 +541,18 @@ class BookDetailActivity : AppCompatActivity() {
             binding.btnBorrowBook.text = "Masuk Antrian Buku"
             binding.btnBorrowBook.setBackgroundColor(getColor(R.color.secondary))
             binding.tvQueueNotice.visibility = View.VISIBLE
-            binding.tvQueueNotice.text = "Buku sedang dipinjam seluruhnya. Masuk antrian agar diprioritaskan saat buku dikembalikan!"
+            binding.tvQueueNotice.text = "Buku sedang dipinjam seluruhnya. Masuk antrian agar otomatis dipinjam saat dikembalikan!"
         }
 
         if (book.stokSesiKilat > 0) {
             binding.btnQuickSession.visibility = View.VISIBLE
+            binding.btnQuickSession.text = "Baca Kilat (2 Jam)"
             binding.tvKilatNotice.visibility = View.GONE
         } else {
-            binding.btnQuickSession.visibility = View.GONE
+            binding.btnQuickSession.visibility = View.VISIBLE
+            binding.btnQuickSession.text = "Masuk Antrian Sesi Kilat"
             binding.tvKilatNotice.visibility = View.VISIBLE
-            binding.tvKilatNotice.text = "Slot baca kilat 2 jam saat ini sedang penuh."
+            binding.tvKilatNotice.text = "Slot baca kilat 2 jam sedang penuh. Masuk antrian agar otomatis dimulai saat slot kosong!"
         }
     }
 

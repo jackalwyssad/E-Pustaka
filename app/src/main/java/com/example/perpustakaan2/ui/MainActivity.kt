@@ -21,6 +21,7 @@ import com.example.perpustakaan2.ui.fragment.HomeFragment
 import com.example.perpustakaan2.ui.fragment.ProfileFragment
 import com.example.perpustakaan2.ui.fragment.SearchFragment
 import com.example.perpustakaan2.util.Constants
+import com.example.perpustakaan2.util.LibrarySyncService
 import com.example.perpustakaan2.util.NotificationHelper
 import com.example.perpustakaan2.util.ReminderWorker
 import com.google.firebase.firestore.FirebaseFirestore
@@ -49,6 +50,7 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
+            LibrarySyncService.start(this)
             checkLoanReminders(latestLoans)
             checkQueueReminders(latestQueues)
         }
@@ -62,6 +64,7 @@ class MainActivity : AppCompatActivity() {
         setupBottomNavigation()
         NotificationHelper.ensureChannel(this)
         ReminderWorker.schedule(this)
+        LibrarySyncService.start(this)
         requestNotificationPermissionOnce()
         observeReminders()
 

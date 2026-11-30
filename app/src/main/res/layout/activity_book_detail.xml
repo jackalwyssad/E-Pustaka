@@ -561,8 +561,10 @@
                 android:id="@+id/tvReviewEligibilityNotice"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="Pinjam buku atau gunakan Sesi Kilat terlebih dahulu untuk memberikan ulasan dan rating."
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_chip"
+                android:padding="12dp"
+                android:text="Pinjam buku (7 hari) atau baca lewat Sesi Kilat (2 jam) terlebih dahulu untuk dapat memberikan ulasan dan rating."
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp"
                 android:visibility="visible" />

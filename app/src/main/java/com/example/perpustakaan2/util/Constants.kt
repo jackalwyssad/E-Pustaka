@@ -51,10 +51,17 @@ object Constants {
                 "Alamat email ini sudah digunakan oleh akun lain."
             msg.contains("badly formatted", ignoreCase = true) ->
                 "Format alamat email tidak valid."
-            msg.contains("wrong password", ignoreCase = true) || msg.contains("invalid credential", ignoreCase = true) ->
-                "Email atau kata sandi yang Anda masukkan salah."
-            msg.contains("user not found", ignoreCase = true) ->
+            msg.contains("wrong password", ignoreCase = true) ||
+                msg.contains("invalid credential", ignoreCase = true) ||
+                msg.contains("credential is incorrect", ignoreCase = true) ||
+                msg.contains("password is invalid", ignoreCase = true) ->
+                "Email atau kata sandi yang Anda masukkan salah. Silakan periksa kembali."
+            msg.contains("user not found", ignoreCase = true) ||
+                msg.contains("no user record", ignoreCase = true) ->
                 "Akun dengan email tersebut tidak ditemukan."
+            msg.contains("too-many-requests", ignoreCase = true) ||
+                msg.contains("blocked all requests", ignoreCase = true) ->
+                "Terlalu banyak percobaan gagal. Silakan tunggu beberapa saat lalu coba lagi."
             msg.contains("user-disabled", ignoreCase = true) ->
                 "Akun ini telah dinonaktifkan."
             msg.contains("requires Blaze", ignoreCase = true) ->

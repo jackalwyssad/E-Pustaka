@@ -45,7 +45,8 @@ class LoginActivity : AppCompatActivity() {
                         finish()
                     },
                     onFailure = { e ->
-                        Toast.makeText(this@LoginActivity, "Gagal masuk: ${e.message}", Toast.LENGTH_LONG).show()
+                        val msg = e.message ?: "Email atau kata sandi salah."
+                        Toast.makeText(this@LoginActivity, msg, Toast.LENGTH_LONG).show()
                     }
                 )
             }

@@ -106,7 +106,7 @@ class AuthRepository(
 
             Result.success(user)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(Constants.translateError(e)))
         }
     }
 
@@ -197,7 +197,7 @@ class AuthRepository(
             val user = if (doc.exists()) User.fromSnapshot(doc) else throw Exception("Data profil tidak ditemukan.")
             Result.success(user)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(Constants.translateError(e)))
         }
     }
 

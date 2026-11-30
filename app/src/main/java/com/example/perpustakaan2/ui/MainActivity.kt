@@ -22,6 +22,7 @@ import com.example.perpustakaan2.ui.fragment.ProfileFragment
 import com.example.perpustakaan2.ui.fragment.SearchFragment
 import com.example.perpustakaan2.util.Constants
 import com.example.perpustakaan2.util.NotificationHelper
+import com.example.perpustakaan2.util.ReminderWorker
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -57,6 +58,7 @@ class MainActivity : AppCompatActivity() {
 
         setupBottomNavigation()
         NotificationHelper.ensureChannel(this)
+        ReminderWorker.schedule(this)
         requestNotificationPermissionOnce()
         observeReminders()
 

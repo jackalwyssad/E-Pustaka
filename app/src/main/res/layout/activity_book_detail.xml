@@ -557,6 +557,16 @@
                     app:cornerRadius="20dp" />
             </RelativeLayout>
 
+            <TextView
+                android:id="@+id/tvReviewEligibilityNotice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Pinjam buku atau gunakan Sesi Kilat terlebih dahulu untuk memberikan ulasan dan rating."
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:visibility="visible" />
+
             <!-- Reviews List -->
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvReviews"

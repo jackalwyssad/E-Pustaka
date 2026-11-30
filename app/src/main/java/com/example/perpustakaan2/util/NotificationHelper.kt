@@ -19,7 +19,7 @@ import java.util.Calendar
 
 object NotificationHelper {
 
-    const val CHANNEL_ID = "epustaka_reminders"
+    const val CHANNEL_ID = "epustaka_reminders_v2"
     private const val CHANNEL_NAME = "Pengingat Peminjaman & Antrian"
     private const val CHANNEL_DESC = "Notifikasi pengingat batas waktu pinjaman, sesi kilat, dan ketersediaan antrian buku"
     private const val PREFS_NAME = "epustaka_notification_prefs"
@@ -32,7 +32,7 @@ object NotificationHelper {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
                     CHANNEL_NAME,
-                    NotificationManager.IMPORTANCE_DEFAULT
+                    NotificationManager.IMPORTANCE_HIGH
                 ).apply {
                     description = CHANNEL_DESC
                 }

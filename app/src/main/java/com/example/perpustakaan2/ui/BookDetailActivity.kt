@@ -373,6 +373,7 @@ class BookDetailActivity : AppCompatActivity() {
                         it.bookId == bookId && (it.tipe == Constants.TIPE_PINJAM || it.tipe == Constants.TIPE_KILAT)
                     }
                     binding.btnAddReview.visibility = if (canWriteReview) View.VISIBLE else View.GONE
+                    binding.tvReviewEligibilityNotice.visibility = if (canWriteReview) View.GONE else View.VISIBLE
                 }
             }
 

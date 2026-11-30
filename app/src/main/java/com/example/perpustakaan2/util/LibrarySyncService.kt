@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.util
 
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,21 +10,28 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.perpustakaan2.R
 import com.example.perpustakaan2.data.model.Loan
 import com.example.perpustakaan2.data.model.QueueEntry
+import com.example.perpustakaan2.data.repository.LoanRepository
 import com.example.perpustakaan2.ui.MainActivity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class LibrarySyncService : Service() {
 
     companion object {
-        private const val SYNC_CHANNEL_ID = "epustaka_background_sync"
+        private const val SYNC_CHANNEL_ID = "epustaka_background_sync_v2"
         private const val SYNC_NOTIFICATION_ID = 9001
         private const val KILAT_REMINDER_WINDOW_MS = 15L * 60_000L
 
@@ -43,6 +51,8 @@ class LibrarySyncService : Service() {
         }
     }
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val loanRepository = LoanRepository()
     private var loansListener: ListenerRegistration? = null
     private var queueListener: ListenerRegistration? = null
     private var activeUid: String? = null
@@ -69,6 +79,37 @@ class LibrarySyncService : Service() {
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (FirebaseAuth.getInstance().currentUser == null) return
+
+        // Jadwalkan restart service segera jika user menutup aplikasi dari Recent Apps
+        try {
+            val restartIntent = Intent(applicationContext, LibrarySyncService::class.java)
+            val pendingIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                PendingIntent.getForegroundService(
+                    applicationContext,
+                    SYNC_NOTIFICATION_ID + 1,
+                    restartIntent,
+                    PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } else {
+                PendingIntent.getService(
+                    applicationContext,
+                    SYNC_NOTIFICATION_ID + 1,
+                    restartIntent,
+                    PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+                )
+            }
+            val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            alarmManager.set(
+                AlarmManager.ELAPSED_REALTIME,
+                SystemClock.elapsedRealtime() + 1500L,
+                pendingIntent
+            )
+        } catch (_: Exception) {}
+    }
+
     private fun ensureSyncChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -76,7 +117,7 @@ class LibrarySyncService : Service() {
                 val channel = NotificationChannel(
                     SYNC_CHANNEL_ID,
                     "Sinkronisasi Antrian & Pinjaman",
-                    NotificationManager.IMPORTANCE_MIN
+                    NotificationManager.IMPORTANCE_LOW
                 ).apply {
                     description = "Memantau antrian buku dan pengingat pinjaman secara real-time"
                     setShowBadge(false)
@@ -99,9 +140,9 @@ class LibrarySyncService : Service() {
 
         val notification = NotificationCompat.Builder(this, SYNC_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_book)
-            .setContentTitle("E-Pustaka")
+            .setContentTitle("E-Pustaka Aktif")
             .setContentText("Memantau antrian & pengingat peminjaman")
-            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setSilent(true)
             .setOngoing(true)
             .setContentIntent(pendingIntent)
@@ -129,8 +170,13 @@ class LibrarySyncService : Service() {
                     if (loan.status != Constants.STATUS_AKTIF && loan.status != Constants.STATUS_DIPERPANJANG) {
                         continue
                     }
+                    if (loan.tanggalJatuhTempo in 1..now) {
+                        serviceScope.launch {
+                            try { loanRepository.returnBook(loan.id) } catch (_: Exception) {}
+                        }
+                        continue
+                    }
                     val remaining = loan.tanggalJatuhTempo - now
-                    if (remaining <= 0L) continue
                     val window = if (loan.tipe == Constants.TIPE_KILAT) {
                         KILAT_REMINDER_WINDOW_MS
                     } else {
@@ -168,6 +214,7 @@ class LibrarySyncService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         clearListeners()
+        serviceScope.cancel()
         activeUid = null
     }
 }

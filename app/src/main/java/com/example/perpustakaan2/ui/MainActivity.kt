@@ -75,11 +75,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun requestNotificationPermissionOnce() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !NotificationHelper.hasNotificationPermission(this) &&
-            !NotificationHelper.hasAskedPermission(this)
+            !NotificationHelper.hasNotificationPermission(this)
         ) {
-            NotificationHelper.markPermissionAsked(this)
-            requestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            if (!NotificationHelper.hasAskedPermission(this) ||
+                shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+            ) {
+                NotificationHelper.markPermissionAsked(this)
+                requestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                // Jika sebelumnya ditolak permanen, tawarkan buka Pengaturan Notifikasi
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("Aktifkan Notifikasi")
+                    .setMessage("Izin notifikasi diperlukan agar pengingat antrian buku dan batas waktu pinjaman dapat muncul di HP ini.")
+                    .setPositiveButton("Pengaturan") { _, _ ->
+                        val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                        }
+                        startActivity(intent)
+                    }
+                    .setNegativeButton("Nanti", null)
+                    .show()
+            }
         }
     }
 

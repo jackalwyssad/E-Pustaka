@@ -38,6 +38,16 @@ class ReadingHistoryActivity : AppCompatActivity() {
         loanAdapter = LoanAdapter(
             isHistoryMode = true,
             onReadClick = { loan ->
+                val isStillActive = loan.status == com.example.perpustakaan2.util.Constants.STATUS_AKTIF ||
+                    loan.status == com.example.perpustakaan2.util.Constants.STATUS_DIPERPANJANG
+                if (!isStillActive) {
+                    android.widget.Toast.makeText(
+                        this,
+                        "Buku sudah dikembalikan. Pinjam kembali untuk membaca.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return@LoanAdapter
+                }
                 val intent = Intent(this, PdfReaderActivity::class.java).apply {
                     putExtra(PdfReaderActivity.EXTRA_BOOK_ID, loan.bookId)
                     putExtra(PdfReaderActivity.EXTRA_BOOK_TITLE, loan.judulBuku)

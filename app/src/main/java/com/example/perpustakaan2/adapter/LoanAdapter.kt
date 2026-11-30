@@ -35,13 +35,20 @@ class LoanAdapter(
             binding.tvLoanTitle.text = loan.judulBuku
 
             if (isHistoryMode) {
+                val isStillActive = loan.status == com.example.perpustakaan2.util.Constants.STATUS_AKTIF ||
+                    loan.status == com.example.perpustakaan2.util.Constants.STATUS_DIPERPANJANG
+
                 if (loan.status == com.example.perpustakaan2.util.Constants.STATUS_BUKU_DIHAPUS) {
                     binding.tvLoanStatus.text = "STATUS: BUKU DIHAPUS ADMIN"
-                    binding.btnReadLoan.visibility = android.view.View.GONE
                 } else {
                     binding.tvLoanStatus.text = "STATUS: ${loan.status.uppercase()}"
+                }
+
+                if (isStillActive) {
                     binding.btnReadLoan.visibility = android.view.View.VISIBLE
-                    binding.btnReadLoan.text = "Buka Kembali"
+                    binding.btnReadLoan.text = "Lanjut Baca"
+                } else {
+                    binding.btnReadLoan.visibility = android.view.View.GONE
                 }
                 binding.tvLoanDueDate.text = "Dipinjam: ${dateFormat.format(Date(loan.tanggalPinjam))} (${loan.tipe.uppercase()})"
                 binding.tvReadingProgress.text = "Terakhir dibaca: Hal ${loan.halamanTerakhir}"

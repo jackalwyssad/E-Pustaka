@@ -80,13 +80,17 @@ class ReminderWorker(
         try {
             val queueDocs = firestore.collection(Constants.COLLECTION_QUEUE)
                 .whereEqualTo("userId", uid)
-                .whereEqualTo("status", Constants.STATUS_TERSEDIA)
                 .get()
                 .await()
 
             for (doc in queueDocs.documents) {
+                val status = doc.getString("status") ?: ""
                 val entry = QueueEntry.fromSnapshot(doc)
-                NotificationHelper.notifyQueueAvailable(applicationContext, entry)
+                if (status == Constants.STATUS_TERSEDIA) {
+                    NotificationHelper.notifyQueueAvailable(applicationContext, entry)
+                } else if (status == "dipinjam" && (doc.getLong("tanggalDipinjamOtomatis") ?: 0L) > 0L) {
+                    NotificationHelper.notifyAutoBorrowedFromQueue(applicationContext, entry)
+                }
             }
         } catch (_: Exception) {}
 

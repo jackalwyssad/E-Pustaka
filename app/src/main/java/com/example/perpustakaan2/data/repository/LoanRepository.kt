@@ -201,28 +201,73 @@ class LoanRepository(
                     bookRef.update("stokTersedia", newAvailable).await()
                 }
 
-                if (newAvailable > 0) {
+                if (newAvailable > 0 && bookDoc.exists()) {
                     val queueSnap = queueCollection
                         .whereEqualTo("bookId", returnedLoan.bookId)
                         .whereEqualTo("status", Constants.STATUS_MENUNGGU)
                         .get()
                         .await()
 
-                    val nextUserDoc = queueSnap.documents.minByOrNull { doc ->
+                    val sortedQueue = queueSnap.documents.sortedBy { doc ->
                         doc.getLong("tanggalAntri")
                             ?: doc.getLong("tanggalDaftar")
                             ?: doc.getLong("nomorUrut")
                             ?: Long.MAX_VALUE
                     }
-                    if (nextUserDoc != null) {
+
+                    val currentBook = Book.fromSnapshot(bookDoc)
+                    for (nextUserDoc in sortedQueue) {
+                        val queuedUserId = nextUserDoc.getString("userId") ?: continue
+                        val userActiveLoans = loansCollection
+                            .whereEqualTo("userId", queuedUserId)
+                            .whereEqualTo("status", Constants.STATUS_AKTIF)
+                            .whereEqualTo("tipe", Constants.TIPE_PINJAM)
+                            .get()
+                            .await()
+
+                        val alreadyBorrowing = userActiveLoans.documents.any {
+                            it.getString("bookId") == returnedLoan.bookId
+                        }
+                        if (alreadyBorrowing || userActiveLoans.size() >= Constants.BATAS_PINJAM_AKTIF) {
+                            continue
+                        }
+
+                        // Otomatis pinjamkan buku ke pengantre pertama yang memenuhi syarat
                         val now = System.currentTimeMillis()
-                        val batasKonfirmasi = now + (Constants.BATAS_KONFIRMASI_ANTRIAN_JAM * Constants.MILLIS_PER_HOUR)
-                        nextUserDoc.reference.update(
+                        val dueDate = now + (Constants.MASA_PINJAM_HARI * Constants.MILLIS_PER_DAY)
+                        val autoLoanRef = loansCollection.document()
+                        val autoLoan = Loan(
+                            id = autoLoanRef.id,
+                            userId = queuedUserId,
+                            bookId = returnedLoan.bookId,
+                            judulBuku = currentBook.judul.ifBlank { returnedLoan.judulBuku },
+                            urlSampul = currentBook.urlSampul.ifBlank { returnedLoan.urlSampul },
+                            tipe = Constants.TIPE_PINJAM,
+                            tanggalPinjam = now,
+                            tanggalJatuhTempo = dueDate,
+                            terakhirDibaca = now,
+                            halamanTerakhir = 1,
+                            jumlahHalaman = currentBook.jumlahHalaman,
+                            status = Constants.STATUS_AKTIF,
+                            urlPdf = currentBook.urlPdf.ifBlank { returnedLoan.urlPdf }
+                        )
+                        autoLoanRef.set(autoLoan).await()
+
+                        bookRef.update(
                             mapOf(
-                                "status" to Constants.STATUS_TERSEDIA,
-                                "batasKonfirmasi" to batasKonfirmasi
+                                "stokTersedia" to (newAvailable - 1).coerceAtLeast(0),
+                                "jumlahPeminjam" to (currentBook.jumlahPeminjam + 1),
+                                "jumlahAntrian" to (currentBook.jumlahAntrian - 1).coerceAtLeast(0)
                             )
                         ).await()
+
+                        nextUserDoc.reference.update(
+                            mapOf(
+                                "status" to "dipinjam",
+                                "tanggalDipinjamOtomatis" to now
+                            )
+                        ).await()
+                        break
                     }
                 }
             }

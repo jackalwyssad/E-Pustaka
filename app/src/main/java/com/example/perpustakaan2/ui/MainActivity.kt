@@ -23,6 +23,8 @@ import com.example.perpustakaan2.ui.fragment.SearchFragment
 import com.example.perpustakaan2.util.Constants
 import com.example.perpustakaan2.util.NotificationHelper
 import com.example.perpustakaan2.util.ReminderWorker
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -41,6 +43,7 @@ class MainActivity : AppCompatActivity() {
 
     private var latestLoans: List<Loan> = emptyList()
     private var latestQueues: List<QueueEntry> = emptyList()
+    private var autoBorrowQueueListener: ListenerRegistration? = null
 
     private val requestNotificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -80,21 +83,40 @@ class MainActivity : AppCompatActivity() {
     private fun observeReminders() {
         val uid = authRepository.currentUser?.uid ?: return
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch {
-                    loanRepository.getActiveLoansFlow(uid).collectLatest { loans ->
-                        latestLoans = loans
-                        checkLoanReminders(loans)
-                    }
+            launch {
+                loanRepository.getActiveLoansFlow(uid).collectLatest { loans ->
+                    latestLoans = loans
+                    checkLoanReminders(loans)
                 }
-                launch {
-                    queueRepository.getUserQueuesFlow(uid).collectLatest { queues ->
-                        latestQueues = queues
-                        checkQueueReminders(queues)
-                    }
+            }
+            launch {
+                queueRepository.getUserQueuesFlow(uid).collectLatest { queues ->
+                    latestQueues = queues
+                    checkQueueReminders(queues)
                 }
             }
         }
+
+        // Pantau antrian yang otomatis berubah menjadi "dipinjam" (tetap aktif meski app diminimize)
+        autoBorrowQueueListener = FirebaseFirestore.getInstance()
+            .collection(Constants.COLLECTION_QUEUE)
+            .whereEqualTo("userId", uid)
+            .whereEqualTo("status", "dipinjam")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                for (doc in snapshot.documents) {
+                    val autoTime = doc.getLong("tanggalDipinjamOtomatis") ?: 0L
+                    if (autoTime > 0L) {
+                        NotificationHelper.notifyAutoBorrowedFromQueue(this, QueueEntry.fromSnapshot(doc))
+                    }
+                }
+            }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        autoBorrowQueueListener?.remove()
+        autoBorrowQueueListener = null
     }
 
     private fun checkLoanReminders(loans: List<Loan>) {

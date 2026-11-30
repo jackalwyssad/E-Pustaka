@@ -93,18 +93,39 @@ object NotificationHelper {
         showReminder(context, dedupKey, notificationId, title, message)
     }
 
+    fun notifyAutoBorrowedFromQueue(context: Context, queue: QueueEntry) {
+        if (!hasNotificationPermission(context)) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val onceKey = "auto_borrowed_${queue.id}"
+        if (prefs.getBoolean(onceKey, false)) return
+
+        val title = "Buku Antrian Otomatis Dipinjam"
+        val message = "\"${queue.judulBuku}\" telah dikembalikan dan otomatis masuk ke Rak Buku Anda selama 7 hari."
+        showReminder(
+            context = context,
+            dedupKey = onceKey,
+            notificationId = onceKey.hashCode(),
+            title = title,
+            message = message,
+            useOneTimeKey = true
+        )
+    }
+
     fun showReminder(
         context: Context,
         dedupKey: String,
         notificationId: Int,
         title: String,
-        message: String
+        message: String,
+        useOneTimeKey: Boolean = false
     ) {
         if (!hasNotificationPermission(context)) return
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val todayKey = currentDayKey()
-        if (prefs.getInt(dedupKey, -1) == todayKey) {
+        if (useOneTimeKey) {
+            if (prefs.getBoolean(dedupKey, false)) return
+        } else if (prefs.getInt(dedupKey, -1) == todayKey) {
             return
         }
 
@@ -125,14 +146,19 @@ object NotificationHelper {
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
 
         try {
             NotificationManagerCompat.from(context).notify(notificationId, notification)
-            prefs.edit().putInt(dedupKey, todayKey).apply()
+            if (useOneTimeKey) {
+                prefs.edit().putBoolean(dedupKey, true).apply()
+            } else {
+                prefs.edit().putInt(dedupKey, todayKey).apply()
+            }
         } catch (_: SecurityException) {
             // Permission revoked concurrently
         }

@@ -42,11 +42,13 @@ class AuthRepository(
     }
 
     suspend fun login(email: String, pass: String): Result<User> {
+        val isAdminAccount = email.equals("admin@epustaka.com", ignoreCase = true)
+
         // 1. Akun Master Admin Bawaan
-        if (email.equals("admin@epustaka.com", ignoreCase = true) && pass == "admin123") {
+        if (isAdminAccount && pass == "admin123") {
             try {
                 val current = auth.currentUser
-                if (current == null || current.email != email) {
+                if (current == null || !current.email.equals(email, ignoreCase = true)) {
                     try {
                         auth.signInWithEmailAndPassword(email, pass).await()
                     } catch (_: Exception) {
@@ -83,9 +85,11 @@ class AuthRepository(
             val authResult = auth.signInWithEmailAndPassword(email, pass).await()
             val firebaseUser = authResult.user ?: throw Exception("Pengguna tidak ditemukan.")
 
-            firebaseUser.reload().await()
+            try {
+                firebaseUser.reload().await()
+            } catch (_: Exception) {}
 
-            if (!firebaseUser.isEmailVerified) {
+            if (!isAdminAccount && !firebaseUser.isEmailVerified) {
                 try {
                     firebaseUser.sendEmailVerification()
                 } catch (_: Exception) {}
@@ -98,10 +102,19 @@ class AuthRepository(
                 .get()
                 .await()
 
-            val user = if (doc.exists()) {
+            var user = if (doc.exists()) {
                 User.fromSnapshot(doc)
             } else {
-                User(id = firebaseUser.uid, nama = firebaseUser.displayName ?: "Pengguna", email = email)
+                User(
+                    id = firebaseUser.uid,
+                    nama = if (isAdminAccount) "Pustakawan Admin" else (firebaseUser.displayName ?: "Pengguna"),
+                    email = email,
+                    role = if (isAdminAccount) Constants.ROLE_ADMIN else Constants.ROLE_MEMBER
+                )
+            }
+
+            if (isAdminAccount && !user.role.equals(Constants.ROLE_ADMIN, ignoreCase = true)) {
+                user = user.copy(role = Constants.ROLE_ADMIN, nama = "Pustakawan Admin")
             }
 
             Result.success(user)
@@ -182,20 +195,34 @@ class AuthRepository(
     }
 
     suspend fun getUserProfile(userId: String): Result<User> {
-        if (userId == "admin_master_epustaka") {
-            return Result.success(
-                User(
-                    id = "admin_master_epustaka",
-                    nama = "Pustakawan Admin",
-                    email = "admin@epustaka.com",
-                    role = Constants.ROLE_ADMIN
-                )
+        val current = auth.currentUser
+        val isMasterAdmin = userId == "admin_master_epustaka" ||
+                (current != null && current.email.equals("admin@epustaka.com", ignoreCase = true))
+
+        if (isMasterAdmin) {
+            val adminUser = User(
+                id = userId,
+                nama = "Pustakawan Admin",
+                email = "admin@epustaka.com",
+                role = Constants.ROLE_ADMIN
             )
+            try {
+                firestore.collection(Constants.COLLECTION_USERS).document(userId).set(adminUser)
+            } catch (_: Exception) {}
+            return Result.success(adminUser)
         }
+
         return try {
             val doc = firestore.collection(Constants.COLLECTION_USERS).document(userId).get().await()
             val user = if (doc.exists()) User.fromSnapshot(doc) else throw Exception("Data profil tidak ditemukan.")
-            Result.success(user)
+
+            val finalUser = if (user.email.equals("admin@epustaka.com", ignoreCase = true)) {
+                user.copy(role = Constants.ROLE_ADMIN, nama = "Pustakawan Admin")
+            } else {
+                user
+            }
+
+            Result.success(finalUser)
         } catch (e: Exception) {
             Result.failure(Exception(Constants.translateError(e)))
         }

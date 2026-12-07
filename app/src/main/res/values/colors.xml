@@ -1,41 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Brand Primary: Forest / Library Emerald Green -->
-    <color name="primary">#1B5E20</color>
-    <color name="primary_dark">#0E3D13</color>
-    <color name="primary_light">#EAF4EB</color>
-    <color name="primary_container">#CBE6CE</color>
+    <!-- Brand Primary: Deep Crimson Maroon -->
+    <color name="primary">#701C2B</color>
+    <color name="primary_dark">#4A0E1A</color>
+    <color name="primary_light">#F7ECEE</color>
+    <color name="primary_container">#EAD0D5</color>
     <color name="on_primary">#FFFFFF</color>
 
-    <!-- Secondary: Academic Jade / Earth Olive -->
-    <color name="secondary">#2E7D32</color>
-    <color name="secondary_dark">#1B5E20</color>
-    <color name="secondary_container">#D8EED9</color>
+    <!-- Secondary: Warm Crimson Rosewood -->
+    <color name="secondary">#8C2538</color>
+    <color name="secondary_dark">#5C1621</color>
+    <color name="secondary_container">#F7ECEE</color>
     <color name="on_secondary">#FFFFFF</color>
 
+    <!-- Gold Accent Pillars -->
+    <color name="gold_accent">#D4AF37</color>
+    <color name="gold_star">#D4AF37</color>
+    <color name="gold_star_light">#FDF8E2</color>
+    <color name="gold_container">#F7E8BA</color>
+    <color name="gold_border">#E6C665</color>
+    <color name="on_gold">#2D1B1E</color>
+
     <!-- Warm Accents -->
-    <color name="gold_star">#F59E0B</color>
-    <color name="gold_star_light">#FEF7E0</color>
-    <color name="streak_fire">#EA580C</color>
-    <color name="streak_fire_light">#FFF4ED</color>
+    <color name="streak_fire">#C0392B</color>
+    <color name="streak_fire_light">#FEE2E2</color>
 
-    <!-- Backgrounds & Surfaces (Warm Natural Paper Feel) -->
-    <color name="background">#F6F8F5</color>
+    <!-- Backgrounds & Surfaces (Rich Warm Cream Palette) -->
+    <color name="background">#F7F2EA</color>
     <color name="surface">#FFFFFF</color>
-    <color name="surface_variant">#EDF3EC</color>
+    <color name="surface_variant">#F2EAE0</color>
     <color name="surface_card">#FFFFFF</color>
-    <color name="outline">#DCE4DA</color>
-    <color name="outline_variant">#EAEFE8</color>
+    <color name="outline">#E5D8C5</color>
+    <color name="outline_variant">#EFE6D9</color>
 
-    <!-- Typography -->
-    <color name="text_primary">#132115</color>
-    <color name="text_secondary">#4E6050</color>
-    <color name="text_tertiary">#738575</color>
+    <!-- Typography (Warm Dark Espresso / Burgundy Gray) -->
+    <color name="text_primary">#2D1B1E</color>
+    <color name="text_secondary">#6B5457</color>
+    <color name="text_tertiary">#947D80</color>
     <color name="text_on_primary">#FFFFFF</color>
 
     <!-- Functional States -->
-    <color name="error">#BA1A1A</color>
-    <color name="error_container">#FFDAD6</color>
+    <color name="error">#991B1B</color>
+    <color name="error_container">#FEE2E2</color>
     <color name="success">#2E7D32</color>
     <color name="success_container">#E8F5E9</color>
 

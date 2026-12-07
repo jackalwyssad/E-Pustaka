@@ -94,12 +94,19 @@ class AddEditBookActivity : AppCompatActivity() {
 
     private fun setupToolbar() {
         val isEdit = !editingBookId.isNullOrBlank()
-        binding.toolbarAddEdit.title = if (isEdit) "Edit Buku" else "Tambah Buku Baru"
+        binding.toolbarAddEdit.title = if (isEdit) "Edit Buku" else "Tambah Buku"
+        binding.btnSaveBook.text = if (isEdit) "💾 Simpan Perubahan" else "+ Tambah Buku"
+        binding.btnCancelOrReset.text = if (isEdit) "❌ Batal" else "🔄 Reset"
         binding.toolbarAddEdit.setNavigationOnClickListener { finish() }
+        binding.btnHeaderActionIcon.setOnClickListener { saveBook() }
     }
 
     private fun setupListeners() {
         binding.cardPickCover.setOnClickListener {
+            pickImageLauncher.launch(arrayOf("image/*"))
+        }
+
+        binding.btnChangeCoverInEdit.setOnClickListener {
             pickImageLauncher.launch(arrayOf("image/*"))
         }
 
@@ -134,6 +141,24 @@ class AddEditBookActivity : AppCompatActivity() {
         binding.btnSaveBook.setOnClickListener {
             saveBook()
         }
+
+        binding.btnCancelOrReset.setOnClickListener {
+            if (!editingBookId.isNullOrBlank()) {
+                finish()
+            } else {
+                resetForm()
+            }
+        }
+    }
+
+    private fun resetForm() {
+        binding.etBookTitle.setText("")
+        binding.etBookAuthor.setText("")
+        binding.etBookSynopsis.setText("")
+        binding.etCoverUrl.setText("")
+        coverPathOrUrl = ""
+        binding.ivCoverPreview.visibility = View.GONE
+        binding.layoutCoverPlaceholder.visibility = View.VISIBLE
     }
 
     private fun loadCategoriesAndBook() {
@@ -173,6 +198,7 @@ class AddEditBookActivity : AppCompatActivity() {
         val catIndex = categoryList.indexOfFirst { it.id == book.kategoriId || it.namaKategori == book.namaKategori }
         if (catIndex >= 0) binding.spCategory.setSelection(catIndex)
 
+        binding.btnChangeCoverInEdit.visibility = View.VISIBLE
         if (book.urlSampul.isNotBlank()) {
             coverPathOrUrl = book.urlSampul
             binding.etCoverUrl.setText(book.urlSampul)

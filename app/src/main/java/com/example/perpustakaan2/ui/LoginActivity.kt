@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import com.example.perpustakaan2.data.repository.AuthRepository
 import com.example.perpustakaan2.databinding.ActivityLoginBinding
 import com.example.perpustakaan2.databinding.DialogForgotPasswordBinding
+import com.example.perpustakaan2.util.Constants
 import kotlinx.coroutines.launch
 
 class LoginActivity : AppCompatActivity() {
@@ -40,8 +41,15 @@ class LoginActivity : AppCompatActivity() {
                 val result = authRepository.login(email, password)
                 binding.btnLogin.isEnabled = true
                 result.fold(
-                    onSuccess = {
-                        startActivity(Intent(this@LoginActivity, MainActivity::class.java))
+                    onSuccess = { user ->
+                        val isAdmin = user.role.equals(Constants.ROLE_ADMIN, ignoreCase = true) ||
+                                email.equals("admin@epustaka.com", ignoreCase = true)
+                        if (isAdmin) {
+                            Toast.makeText(this@LoginActivity, "Selamat datang, Admin!", Toast.LENGTH_SHORT).show()
+                            startActivity(Intent(this@LoginActivity, AdminDashboardActivity::class.java))
+                        } else {
+                            startActivity(Intent(this@LoginActivity, MainActivity::class.java))
+                        }
                         finish()
                     },
                     onFailure = { e ->

@@ -117,18 +117,21 @@ class ProfileFragment : Fragment() {
             return
         }
 
+        binding.btnLogout.text = "Keluar Akun"
+
         viewLifecycleOwner.lifecycleScope.launch {
             val res = authRepository.getUserProfile(fbUser.uid)
             res.fold(
                 onSuccess = { user ->
                     currentUserData = user
-                    val name = user.nama.ifBlank { fbUser.displayName } ?: "Pembaca"
                     val email = user.email.ifBlank { fbUser.email } ?: ""
+                    val isAdmin = user.role.equals("admin", ignoreCase = true) ||
+                            email.equals("admin@epustaka.com", ignoreCase = true)
+                    val name = if (isAdmin) "Pustakawan Admin" else (user.nama.ifBlank { fbUser.displayName } ?: "Pembaca")
                     val photoUrl = user.fotoProfil?.ifBlank { fbUser.photoUrl?.toString() } ?: ""
-                    val isAdmin = user.role.equals("admin", ignoreCase = true)
 
                     binding.tvProfileName.text = name
-                    binding.tvProfileEmail.text = email
+                    binding.tvProfileEmail.text = if (email.isBlank() && isAdmin) "admin@epustaka.com" else email
 
                     if (photoUrl.isNotBlank()) {
                         binding.ivAvatar.load(photoUrl) {
@@ -152,8 +155,16 @@ class ProfileFragment : Fragment() {
                     binding.tvBooksFinished.text = "${user.totalBukuDibaca} Buku"
                 },
                 onFailure = {
-                    binding.tvProfileName.text = fbUser.displayName ?: "Pembaca"
-                    binding.tvProfileEmail.text = fbUser.email ?: ""
+                    val isMasterAdminEmail = (fbUser.email ?: "").equals("admin@epustaka.com", ignoreCase = true)
+                    val isAdmin = isMasterAdminEmail
+
+                    binding.tvProfileName.text = if (isAdmin) "Pustakawan Admin" else (fbUser.displayName ?: "Pembaca")
+                    binding.tvProfileEmail.text = fbUser.email ?: if (isAdmin) "admin@epustaka.com" else ""
+                    binding.tvRoleBadge.text = if (isAdmin) "ADMIN" else "MEMBER"
+                    binding.tvRoleBadge.setBackgroundResource(
+                        if (isAdmin) R.drawable.bg_badge_gold else R.drawable.bg_badge_primary
+                    )
+                    binding.menuAdmin.visibility = if (isAdmin) View.VISIBLE else View.GONE
                 }
             )
         }

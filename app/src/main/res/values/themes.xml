@@ -12,6 +12,11 @@
         <item name="colorSecondaryContainer">@color/secondary_container</item>
         <item name="colorOnSecondaryContainer">@color/secondary_dark</item>
 
+        <item name="colorTertiary">@color/gold_accent</item>
+        <item name="colorOnTertiary">@color/primary_dark</item>
+        <item name="colorTertiaryContainer">@color/gold_star_light</item>
+        <item name="colorOnTertiaryContainer">@color/primary_dark</item>
+
         <item name="android:colorBackground">@color/background</item>
         <item name="android:windowBackground">@color/background</item>
         <item name="colorSurface">@color/surface</item>

@@ -6,11 +6,11 @@
     android:layout_height="match_parent"
     android:background="@color/background">
 
-    <!-- Top AppBar -->
+    <!-- Top AppBar with Deep Maroon Header -->
     <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/surface"
+        android:background="@drawable/bg_header_maroon"
         app:elevation="0dp">
 
         <com.google.android.material.appbar.MaterialToolbar
@@ -18,8 +18,9 @@
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
             app:navigationIcon="@drawable/ic_arrow_back"
+            app:navigationIconTint="@color/white"
             app:title="Detail Buku"
-            app:titleTextColor="@color/text_primary">
+            app:titleTextColor="@color/white">
 
             <ImageView
                 android:id="@+id/btnFavorite"
@@ -33,13 +34,8 @@
                 android:focusable="true"
                 android:padding="8dp"
                 android:src="@drawable/ic_favorite_border"
-                app:tint="@color/text_primary" />
+                app:tint="@color/white" />
         </com.google.android.material.appbar.MaterialToolbar>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/outline" />
     </com.google.android.material.appbar.AppBarLayout>
 
     <androidx.core.widget.NestedScrollView
@@ -51,250 +47,98 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
             android:orientation="vertical"
             android:padding="20dp"
-            android:paddingBottom="40dp">
+            android:paddingBottom="48dp">
 
-            <!-- Hero Section -->
-            <LinearLayout
+            <!-- Center Book Cover Hero Artwork -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="160dp"
+                android:layout_height="230dp"
+                android:layout_marginTop="8dp"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="6dp"
+                app:strokeColor="@color/outline"
+                app:strokeWidth="1dp">
+
+                <ImageView
+                    android:id="@+id/ivDetailCover"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@color/surface_variant"
+                    android:contentDescription="Cover"
+                    android:scaleType="centerCrop" />
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Book Title & Author Centered -->
+            <TextView
+                android:id="@+id/tvDetailTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:gravity="center"
+                android:letterSpacing="-0.01"
+                android:lineSpacingExtra="3dp"
+                android:text="Judul Buku Lengkap"
+                android:textColor="@color/text_primary"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvDetailAuthor"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:text="Andrea Hirata"
+                android:textColor="@color/primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <!-- Rating Row -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="124dp"
-                    android:layout_height="180dp"
-                    app:cardCornerRadius="14dp"
-                    app:cardElevation="4dp"
-                    app:strokeColor="@color/outline"
-                    app:strokeWidth="1dp">
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:contentDescription="Rating"
+                    android:src="@drawable/ic_star"
+                    app:tint="@color/gold_star" />
 
-                    <ImageView
-                        android:id="@+id/ivDetailCover"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:background="@color/surface_variant"
-                        android:scaleType="centerCrop" />
-                </com.google.android.material.card.MaterialCardView>
-
-                <LinearLayout
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tvDetailRating"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:layout_marginStart="5dp"
+                    android:text="4.8"
+                    android:textColor="@color/text_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-                    <TextView
-                        android:id="@+id/tvDetailCategory"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_badge_primary"
-                        android:letterSpacing="0.02"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="4dp"
-                        android:text="Teknologi"
-                        android:textColor="@color/primary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvDetailTitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:letterSpacing="-0.01"
-                        android:lineSpacingExtra="3dp"
-                        android:text="Judul Buku Lengkap dan Detail"
-                        android:textColor="@color/text_primary"
-                        android:textSize="20sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvDetailAuthor"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="5dp"
-                        android:text="Oleh Penulis Buku"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp" />
-
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:src="@drawable/ic_star" />
-
-                        <TextView
-                            android:id="@+id/tvDetailRating"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
-                            android:text="4.8 / 5.0"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvDetailRatingCount"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
-                            android:text="(18 ulasan)"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-                </LinearLayout>
+                <TextView
+                    android:id="@+id/tvDetailRatingCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:text="(12.5k ulasan)"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
             </LinearLayout>
 
-            <!-- 4-Grid Metric Badges Card -->
+            <!-- Metadata Info Card -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/outline"
-                app:strokeWidth="1dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingVertical="14dp">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/tvMetricPages"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="120"
-                            android:textColor="@color/text_primary"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="Halaman"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-
-                    <View
-                        android:layout_width="1dp"
-                        android:layout_height="28dp"
-                        android:background="@color/outline" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/tvMetricBorrowers"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="14"
-                            android:textColor="@color/text_primary"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="Peminjam"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-
-                    <View
-                        android:layout_width="1dp"
-                        android:layout_height="28dp"
-                        android:background="@color/outline" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/tvMetricStock"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="3"
-                            android:textColor="@color/primary"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="Tersedia"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-
-                    <View
-                        android:layout_width="1dp"
-                        android:layout_height="28dp"
-                        android:background="@color/outline" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/tvMetricKilat"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="3"
-                            android:textColor="#B45309"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="Slot Kilat"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- Stock Status Card -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
+                app:cardCornerRadius="18dp"
+                app:cardElevation="1dp"
                 app:strokeColor="@color/outline"
                 app:strokeWidth="1dp">
 
@@ -302,71 +146,145 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="18dp">
 
                     <TextView
-                        android:id="@+id/tvStockDetailStatus"
-                        android:layout_width="match_parent"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Stok Reguler: 3 dari 5 Eksemplar"
-                        android:textColor="@color/primary"
-                        android:textSize="14sp"
+                        android:text="Deskripsi &amp; Informasi"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
 
-                    <ProgressBar
-                        android:id="@+id/pbStock"
-                        style="?android:attr/progressBarStyleHorizontal"
-                        android:layout_width="match_parent"
-                        android:layout_height="8dp"
-                        android:layout_marginTop="10dp"
-                        android:progress="60"
-                        android:progressBackgroundTint="@color/surface_variant"
-                        android:progressTint="@color/primary" />
-
                     <TextView
-                        android:id="@+id/tvQueueNotice"
+                        android:id="@+id/tvDetailSynopsis"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="0 pembaca sedang dalam antrian pinjam."
+                        android:lineSpacingExtra="4dp"
+                        android:text="Sinopsis dan latar belakang cerita buku..."
                         android:textColor="@color/text_secondary"
-                        android:textSize="12sp" />
+                        android:textSize="14sp" />
 
-                    <TextView
-                        android:id="@+id/tvKilatNotice"
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="14dp"
+                        android:background="@color/outline_variant" />
+
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Tersedia 3 slot Sesi Kilat (langsung baca 2 jam tanpa antri)."
-                        android:textColor="@color/primary"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="90dp"
+                            android:layout_height="wrap_content"
+                            android:text="Kategori"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/tvDetailCategory"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text=": Novel"
+                            android:textColor="@color/text_primary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="90dp"
+                            android:layout_height="wrap_content"
+                            android:text="Jumlah Hal."
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/tvMetricPages"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text=": 250 Halaman"
+                            android:textColor="@color/text_primary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
+
+            <!-- Hidden Views for Binding Compatibility -->
+            <TextView
+                android:id="@+id/tvMetricBorrowers"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvMetricStock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvMetricKilat"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvStockDetailStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <ProgressBar
+                android:id="@+id/pbStock"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvQueueNotice"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvKilatNotice"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
 
             <!-- Action Buttons Column -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="20dp"
                 android:orientation="vertical">
 
-                <!-- Continue Reading (if has active loan) -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnContinueReading"
+                    style="@style/Widget.Epustaka.Button.Primary"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
+                    android:layout_height="54dp"
                     android:text="Lanjut Membaca"
                     android:textSize="15sp"
                     android:textStyle="bold"
                     android:visibility="gone"
-                    app:cornerRadius="14dp"
+                    app:cornerRadius="27dp"
                     app:icon="@drawable/ic_book" />
 
-                <!-- Extend Loan Button (+3 Days) -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnExtendLoanDetail"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/Widget.Epustaka.Button.Outlined"
                     android:layout_width="match_parent"
                     android:layout_height="50dp"
                     android:layout_marginTop="10dp"
@@ -375,13 +293,11 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     android:visibility="gone"
-                    app:cornerRadius="14dp"
-                    app:strokeColor="@color/primary" />
+                    app:cornerRadius="25dp" />
 
-                <!-- Return Book / End Quick Session Button -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnReturnBookDetail"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/Widget.Epustaka.Button.Outlined"
                     android:layout_width="match_parent"
                     android:layout_height="50dp"
                     android:layout_marginTop="10dp"
@@ -390,22 +306,15 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     android:visibility="gone"
-                    app:cornerRadius="14dp"
-                    app:icon="@drawable/ic_history"
-                    app:iconTint="@color/error"
-                    app:strokeColor="@color/error" />
+                    app:cornerRadius="25dp" />
 
-                <!-- In-Queue Warning / Cancel -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardQueueActive"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:visibility="gone"
                     app:cardBackgroundColor="@color/secondary_container"
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="@color/outline"
-                    app:strokeWidth="1dp">
+                    app:cardCornerRadius="16dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -422,15 +331,6 @@
                             android:textSize="14sp"
                             android:textStyle="bold" />
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:lineSpacingExtra="2dp"
-                            android:text="Sistem akan otomatis memberitahu jika buku sudah siap dipinjam."
-                            android:textColor="@color/text_secondary"
-                            android:textSize="12sp" />
-
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnCancelQueueFromDetail"
                             style="@style/Widget.Material3.Button.OutlinedButton"
@@ -439,91 +339,48 @@
                             android:layout_marginTop="10dp"
                             android:text="Batalkan Antrian Saya"
                             android:textColor="@color/error"
-                            android:textSize="13sp"
-                            app:cornerRadius="12dp"
-                            app:strokeColor="@color/error" />
+                            app:cornerRadius="22dp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Borrow Button -->
+                <!-- Primary Borrow Button Solid Maroon Pill -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnBorrowBook"
+                    style="@style/Widget.Epustaka.Button.Primary"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:text="Pinjam Buku (Masa Pinjam 7 Hari)"
-                    android:textSize="15sp"
+                    android:layout_height="54dp"
+                    android:text="Pinjam Buku"
+                    android:textSize="16sp"
                     android:textStyle="bold"
-                    app:cornerRadius="14dp"
-                    app:icon="@drawable/ic_bookmark" />
+                    app:cornerRadius="27dp" />
 
                 <!-- Quick Session Button -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnQuickSession"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/Widget.Epustaka.Button.Outlined"
                     android:layout_width="match_parent"
                     android:layout_height="50dp"
                     android:layout_marginTop="10dp"
-                    android:text="Sesi Baca Kilat (2 Jam Langsung Baca)"
+                    android:text="Sesi Baca Kilat (2 Jam)"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp"
                     android:textStyle="bold"
-                    app:cornerRadius="14dp"
+                    app:cornerRadius="25dp"
                     app:icon="@drawable/ic_flash"
-                    app:iconTint="#B45309"
-                    app:strokeColor="@color/outline" />
+                    app:iconTint="@color/gold_accent" />
 
                 <!-- Preview 20% Button -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnReadPreview"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/Widget.Epustaka.Button.Outlined"
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:layout_marginTop="10dp"
-                    android:text="Baca Cuplikan (20% Halaman Gratis)"
+                    android:text="Baca Cuplikan (20% Gratis)"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp"
-                    app:cornerRadius="14dp"
-                    app:icon="@drawable/ic_visibility"
-                    app:iconTint="@color/text_secondary"
-                    app:strokeColor="@color/outline" />
+                    app:cornerRadius="24dp" />
             </LinearLayout>
-
-            <!-- Synopsis Card -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/outline"
-                app:strokeWidth="1dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Sinopsis &amp; Deskripsi"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvDetailSynopsis"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:lineSpacingExtra="5dp"
-                        android:text="Sinopsis buku..."
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
 
             <!-- Reviews Section -->
             <RelativeLayout
@@ -564,12 +421,10 @@
                 android:layout_marginTop="8dp"
                 android:background="@drawable/bg_chip"
                 android:padding="12dp"
-                android:text="Pinjam buku (7 hari) atau baca lewat Sesi Kilat (2 jam) terlebih dahulu untuk dapat memberikan ulasan dan rating."
+                android:text="Pinjam buku terlebih dahulu untuk dapat memberikan ulasan."
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp"
-                android:visibility="visible" />
+                android:textSize="12sp" />
 
-            <!-- Reviews List -->
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvReviews"
                 android:layout_width="match_parent"
@@ -584,9 +439,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:gravity="center"
-                android:lineSpacingExtra="4dp"
                 android:padding="12dp"
-                android:text="Belum ada ulasan untuk buku ini.\nJadilah pembaca pertama yang memberikan ulasan!"
+                android:text="Belum ada ulasan untuk buku ini."
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 

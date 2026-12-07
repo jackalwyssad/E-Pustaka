@@ -9,8 +9,8 @@
         <aapt:attr name="android:fillColor">
             <gradient
                 android:angle="135"
-                android:endColor="#0A3D11"
-                android:startColor="#2E7D32"
+                android:endColor="#4A0E1A"
+                android:startColor="#9B2C3B"
                 android:type="linear" />
         </aapt:attr>
     </path>

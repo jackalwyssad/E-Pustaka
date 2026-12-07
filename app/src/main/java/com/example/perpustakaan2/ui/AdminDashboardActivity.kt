@@ -41,7 +41,12 @@ class AdminDashboardActivity : AppCompatActivity() {
     }
 
     private fun setupToolbar() {
-        binding.toolbarAdmin.setNavigationOnClickListener { finish() }
+        binding.toolbarAdmin.setNavigationOnClickListener {
+            if (isTaskRoot) {
+                startActivity(Intent(this, MainActivity::class.java))
+            }
+            finish()
+        }
     }
 
     private fun setupRecyclerView() {
@@ -64,6 +69,15 @@ class AdminDashboardActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
+        binding.cardManageBooks.setOnClickListener {
+            binding.scrollAdmin.smoothScrollTo(0, binding.layoutAdminCatalogHeader.top)
+            Toast.makeText(this, "Menampilkan Katalog & Koleksi Buku", Toast.LENGTH_SHORT).show()
+        }
+
+        binding.btnQuickAddBookHeader.setOnClickListener {
+            startActivity(Intent(this, AddEditBookActivity::class.java))
+        }
+
         binding.btnManageCategories.setOnClickListener {
             startActivity(Intent(this, ManageCategoriesActivity::class.java))
         }

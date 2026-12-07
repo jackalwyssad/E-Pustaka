@@ -21,7 +21,7 @@ class AdminBookAdapter(
         fun bind(book: Book) {
             binding.tvAdminBookTitle.text = book.title
             binding.tvAdminBookAuthor.text = book.author
-            binding.tvAdminBookCategory.text = "Kategori: ${book.category}"
+            binding.tvAdminBookCategory.text = book.category.ifBlank { "Umum" }
             binding.tvAdminBookStock.text = "Stok: ${book.availableStock}/${book.totalStock} • Kilat: ${book.quickReadSlots} • Antrian: ${book.queueCount}"
 
             if (book.coverUrl.isNotBlank()) {

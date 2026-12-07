@@ -171,7 +171,7 @@ class PdfReaderActivity : AppCompatActivity() {
 
         binding.btnToggleReaderDark.setOnClickListener {
             isDarkMode = !isDarkMode
-            val bg = if (isDarkMode) Color.parseColor("#121212") else Color.parseColor("#F4F7F4")
+            val bg = if (isDarkMode) Color.parseColor("#121212") else Color.parseColor("#FAF6F0")
             binding.layoutPdfRoot.setBackgroundColor(bg)
             binding.btnToggleReaderDark.setImageResource(
                 if (isDarkMode) R.drawable.ic_visibility else R.drawable.ic_visibility_off

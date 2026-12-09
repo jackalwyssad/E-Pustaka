@@ -19,6 +19,24 @@ local.properties
 google-services.json
 app/google-services.json
 
-# Local notes
+# Local notes & planning
 *.local.md
+/tasks/
+
+# Service accounts & private keys
+*service-account*.json
+*firebase-adminsdk*.json
+*.pem
+*.key
+
+/functions/node_modules/
+/functions/.env*
+!/functions/.env.example
+!/functions/.env.local.example
+/functions/.secret.local
+/functions/.private-media/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
 

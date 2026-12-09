@@ -24,10 +24,13 @@ import com.example.perpustakaan2.data.model.Book
 import com.example.perpustakaan2.data.model.Category
 import com.example.perpustakaan2.data.repository.BookRepository
 import com.example.perpustakaan2.data.repository.CategoryRepository
+import com.example.perpustakaan2.data.repository.EpustakaApi
 import com.example.perpustakaan2.databinding.ActivityAddEditBookBinding
 import com.example.perpustakaan2.util.CloudUploader
 import com.example.perpustakaan2.util.PdfRendererHelper
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -59,6 +62,7 @@ class AddEditBookActivity : AppCompatActivity() {
 
     private var coverPathOrUrl: String = ""
     private var pdfPathOrUrl: String = ""
+    private var pendingProtectedPdfFile: File? = null
     private var detectPagesJob: Job? = null
 
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -110,12 +114,16 @@ class AddEditBookActivity : AppCompatActivity() {
             pickImageLauncher.launch(arrayOf("image/*"))
         }
 
-        binding.cardPickPdf.setOnClickListener {
-            pickPdfLauncher.launch(arrayOf("application/pdf"))
-        }
+        binding.cardPickPdf.setOnClickListener { pickPdfLauncher.launch(arrayOf("application/pdf")) }
+        binding.btnChoosePdf.setOnClickListener { pickPdfLauncher.launch(arrayOf("application/pdf")) }
 
-        binding.btnChoosePdf.setOnClickListener {
-            pickPdfLauncher.launch(arrayOf("application/pdf"))
+        if (EpustakaApi.protectedBuild) {
+            binding.tilPdfUrl.visibility = View.GONE
+            binding.tvPdfStatus.text = "Belum ada file PDF dipilih"
+            binding.tvPdfPageNotice.visibility = View.VISIBLE
+            binding.tvPdfPageNotice.text = "Pilih PDF dari penyimpanan HP. Halaman buku akan diterbitkan otomatis ke server saat disimpan."
+        } else {
+            binding.tilPdfUrl.visibility = View.VISIBLE
         }
 
         binding.etCoverUrl.doAfterTextChanged { text ->
@@ -156,7 +164,13 @@ class AddEditBookActivity : AppCompatActivity() {
         binding.etBookAuthor.setText("")
         binding.etBookSynopsis.setText("")
         binding.etCoverUrl.setText("")
+        binding.etPdfUrl.setText("")
         coverPathOrUrl = ""
+        pdfPathOrUrl = ""
+        pendingProtectedPdfFile?.delete()
+        pendingProtectedPdfFile = null
+        binding.tvPdfStatus.text = "Belum ada file PDF dipilih"
+        binding.btnChoosePdf.text = "Pilih File PDF"
         binding.ivCoverPreview.visibility = View.GONE
         binding.layoutCoverPlaceholder.visibility = View.VISIBLE
     }
@@ -207,10 +221,33 @@ class AddEditBookActivity : AppCompatActivity() {
             binding.ivCoverPreview.load(book.urlSampul)
         }
 
-        if (book.urlPdf.isNotBlank()) {
+        if (EpustakaApi.protectedBuild) {
+            lifecycleScope.launch {
+                try {
+                    val media = FirebaseFirestore.getInstance()
+                        .collection("bookMedia")
+                        .document(book.id)
+                        .get()
+                        .await()
+                    val totalPages = media.getLong("totalPages")?.toInt() ?: 0
+                    if (media.exists() && totalPages > 0) {
+                        binding.tvPdfStatus.text = "PDF privat terpasang ($totalPages halaman)"
+                        binding.btnChoosePdf.text = "Ganti File PDF"
+                        binding.tvPdfPageNotice.visibility = View.VISIBLE
+                        binding.tvPdfPageNotice.text = "Anda dapat memilih file PDF baru untuk mengganti isi halaman di server."
+                    } else {
+                        binding.tvPdfStatus.text = "Belum ada PDF diterbitkan di server"
+                        binding.btnChoosePdf.text = "Pilih File PDF"
+                    }
+                } catch (_: Exception) {
+                    binding.tvPdfStatus.text = "PDF privat (siap unggah)"
+                }
+            }
+        } else if (book.urlPdf.isNotBlank()) {
             pdfPathOrUrl = book.urlPdf
             binding.etPdfUrl.setText(book.urlPdf)
             binding.tvPdfStatus.text = "Dokumen PDF terpasang"
+            binding.btnChoosePdf.text = "Ganti File PDF"
         }
     }
 
@@ -434,6 +471,51 @@ class AddEditBookActivity : AppCompatActivity() {
     }
 
     private fun handlePickedPdf(uri: Uri) {
+        if (EpustakaApi.protectedBuild) {
+            setUploadProgress(true, "Memeriksa berkas PDF...")
+            lifecycleScope.launch {
+                val localFile = File(cacheDir, "pending_pdf_${System.currentTimeMillis()}.pdf")
+                try {
+                    val detectedPages = withContext(Dispatchers.IO) {
+                        copyUriToFile(uri, localFile)
+                        if (!isValidPdfHeader(localFile)) {
+                            throw IOException("Berkas yang dipilih bukan dokumen PDF yang valid.")
+                        }
+                        if (localFile.length() > 30L * 1024L * 1024L) {
+                            throw IOException("Ukuran file PDF maksimal 30 MB.")
+                        }
+                        PdfRendererHelper.countPagesInLocalFile(localFile)
+                    }
+
+                    pendingProtectedPdfFile?.delete()
+                    pendingProtectedPdfFile = localFile
+
+                    val sizeKb = (localFile.length() / 1024L).coerceAtLeast(1L)
+                    val sizeLabel = if (sizeKb >= 1024L) {
+                        String.format(java.util.Locale.US, "%.1f MB", sizeKb / 1024.0)
+                    } else {
+                        "$sizeKb KB"
+                    }
+                    binding.tvPdfStatus.text = "PDF siap diterbitkan ($sizeLabel)"
+                    binding.btnChoosePdf.text = "Ganti File PDF"
+                    binding.tvPdfPageNotice.visibility = View.VISIBLE
+                    if (detectedPages > 0) {
+                        binding.etBookPages.setText(detectedPages.toString())
+                        binding.tvPdfPageNotice.text = "Terdeteksi $detectedPages halaman. Klik Simpan untuk mengunggah dan menerbitkan ke server."
+                    } else {
+                        binding.tvPdfPageNotice.text = "File PDF siap. Klik Simpan untuk mengunggah dan menerbitkan ke server."
+                    }
+                    Toast.makeText(this@AddEditBookActivity, "File PDF siap diterbitkan saat buku disimpan.", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    localFile.delete()
+                    Toast.makeText(this@AddEditBookActivity, "Gagal memproses PDF: ${e.message}", Toast.LENGTH_LONG).show()
+                } finally {
+                    setUploadProgress(false)
+                }
+            }
+            return
+        }
+
         setUploadProgress(true, "Menyiapkan dan mengunggah berkas PDF ke Cloud...")
         lifecycleScope.launch {
             val localFile = File(cacheDir, "doc_${System.currentTimeMillis()}.pdf")
@@ -536,7 +618,11 @@ class AddEditBookActivity : AppCompatActivity() {
         val categoryId = selectedCat?.id ?: ""
 
         val inputPdf = binding.etPdfUrl.text.toString().trim()
-        val finalPdfUrl = if (inputPdf.isNotEmpty()) inputPdf else pdfPathOrUrl
+        val finalPdfUrl = when {
+            com.example.perpustakaan2.data.repository.EpustakaApi.protectedBuild -> ""
+            inputPdf.isNotEmpty() -> inputPdf
+            else -> pdfPathOrUrl
+        }
 
         val inputCover = binding.etCoverUrl.text.toString().trim()
         val finalCoverUrl = if (inputCover.isNotEmpty()) inputCover else coverPathOrUrl
@@ -559,19 +645,54 @@ class AddEditBookActivity : AppCompatActivity() {
 
         binding.btnSaveBook.isEnabled = false
         lifecycleScope.launch {
-            val res = if (editingBookId.isNullOrBlank()) {
+            val isNew = editingBookId.isNullOrBlank()
+            val savedIdRes: Result<String> = if (isNew) {
                 bookRepository.addBook(bookToSave)
             } else {
-                bookRepository.updateBook(bookToSave)
+                val id = editingBookId!!
+                bookRepository.updateBook(bookToSave).map { id }
             }
 
-            binding.btnSaveBook.isEnabled = true
-            res.fold(
-                onSuccess = {
-                    Toast.makeText(this@AddEditBookActivity, "Buku berhasil disimpan!", Toast.LENGTH_SHORT).show()
-                    finish()
+            savedIdRes.fold(
+                onSuccess = { savedBookId ->
+                    editingBookId = savedBookId
+                    existingBook = bookToSave.copy(id = savedBookId)
+
+                    val pendingPdf = pendingProtectedPdfFile
+                    if (EpustakaApi.protectedBuild && pendingPdf != null && pendingPdf.exists()) {
+                        setUploadProgress(true, "Mengunggah & merender halaman PDF ke server...")
+                        try {
+                            val published = EpustakaApi().uploadPdf(savedBookId, pendingPdf)
+                            val totalPages = published.optInt("totalPages", pages)
+                            pendingPdf.delete()
+                            pendingProtectedPdfFile = null
+                            Toast.makeText(
+                                this@AddEditBookActivity,
+                                "Buku & $totalPages halaman PDF berhasil diterbitkan!",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            finish()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            AlertDialog.Builder(this@AddEditBookActivity)
+                                .setTitle("Katalog Tersimpan, PDF Gagal Diunggah")
+                                .setMessage(
+                                    "Data buku sudah tersimpan, tetapi penerbitan PDF ke server gagal:\n\n${e.message ?: "Server tidak merespons."}\n\nPastikan server lokal / backend sedang berjalan, lalu tekan Simpan lagi untuk mencoba ulang."
+                                )
+                                .setPositiveButton("Mengerti", null)
+                                .show()
+                        } finally {
+                            setUploadProgress(false)
+                        }
+                    } else {
+                        binding.btnSaveBook.isEnabled = true
+                        Toast.makeText(this@AddEditBookActivity, "Buku berhasil disimpan!", Toast.LENGTH_SHORT).show()
+                        finish()
+                    }
                 },
                 onFailure = { e ->
+                    binding.btnSaveBook.isEnabled = true
                     Toast.makeText(this@AddEditBookActivity, "Gagal menyimpan buku: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             )
@@ -580,6 +701,8 @@ class AddEditBookActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        pendingProtectedPdfFile?.delete()
+        pendingProtectedPdfFile = null
         pdfHelper.close()
     }
 }

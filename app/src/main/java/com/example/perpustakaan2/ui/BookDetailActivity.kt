@@ -101,6 +101,9 @@ class BookDetailActivity : AppCompatActivity() {
     }
 
     private fun setupButtons() {
+        binding.btnPlusRead.setOnClickListener {
+            startActivity(SecureReaderActivity.open(this, bookId, "plus"))
+        }
         binding.btnContinueReading.setOnClickListener {
             val loan = activeLoan ?: return@setOnClickListener
             val pdfTarget = if (!currentBook?.urlPdf.isNullOrBlank()) currentBook!!.urlPdf else loan.urlPdf
@@ -664,6 +667,20 @@ class BookDetailActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshBook()
+        if (com.example.perpustakaan2.data.repository.EpustakaApi.configured && authRepository.currentUser != null) {
+            lifecycleScope.launch {
+                try {
+                    val plus = com.example.perpustakaan2.data.repository.EpustakaApi().get("/plus")
+                    binding.btnPlusRead.visibility = if (plus.optLong("endsAt") > plus.optLong("serverNow")) {
+                        View.VISIBLE
+                    } else View.GONE
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    binding.btnPlusRead.visibility = View.GONE
+                }
+            }
+        }
     }
 
     override fun onDestroy() {

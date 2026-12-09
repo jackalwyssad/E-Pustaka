@@ -96,6 +96,9 @@ class ProfileFragment : Fragment() {
         binding.menuHistory.setOnClickListener {
             startActivity(Intent(requireContext(), ReadingHistoryActivity::class.java))
         }
+        binding.menuPlus.setOnClickListener {
+            startActivity(Intent(requireContext(), com.example.perpustakaan2.ui.PlusActivity::class.java))
+        }
 
         binding.menuAdmin.setOnClickListener {
             startActivity(Intent(requireContext(), AdminDashboardActivity::class.java))
@@ -107,6 +110,7 @@ class ProfileFragment : Fragment() {
     }
 
     private fun observeUserData() {
+        binding.menuPlus.visibility = View.GONE
         val fbUser = authRepository.currentUser
         if (fbUser == null) {
             binding.tvProfileName.text = "Tamu"
@@ -125,8 +129,7 @@ class ProfileFragment : Fragment() {
                 onSuccess = { user ->
                     currentUserData = user
                     val email = user.email.ifBlank { fbUser.email } ?: ""
-                    val isAdmin = user.role.equals("admin", ignoreCase = true) ||
-                            email.equals("admin@epustaka.com", ignoreCase = true)
+                    val isAdmin = user.role.equals("admin", ignoreCase = true)
                     val name = if (isAdmin) "Pustakawan Admin" else (user.nama.ifBlank { fbUser.displayName } ?: "Pembaca")
                     val photoUrl = user.fotoProfil?.ifBlank { fbUser.photoUrl?.toString() } ?: ""
 
@@ -149,14 +152,15 @@ class ProfileFragment : Fragment() {
                         if (isAdmin) R.drawable.bg_badge_gold else R.drawable.bg_badge_primary
                     )
                     binding.menuAdmin.visibility = if (isAdmin) View.VISIBLE else View.GONE
+                    binding.menuPlus.visibility = if (isAdmin) View.GONE else View.VISIBLE
 
                     binding.tvStreakStat.text = "${user.streakHari} Hari"
                     binding.tvPagesRead.text = "${user.totalHalamanDibaca}"
                     binding.tvBooksFinished.text = "${user.totalBukuDibaca} Buku"
                 },
                 onFailure = {
-                    val isMasterAdminEmail = (fbUser.email ?: "").equals("admin@epustaka.com", ignoreCase = true)
-                    val isAdmin = isMasterAdminEmail
+                    val adminStatus = authRepository.currentAdminStatus()
+                    val isAdmin = adminStatus == true
 
                     binding.tvProfileName.text = if (isAdmin) "Pustakawan Admin" else (fbUser.displayName ?: "Pembaca")
                     binding.tvProfileEmail.text = fbUser.email ?: if (isAdmin) "admin@epustaka.com" else ""
@@ -165,6 +169,7 @@ class ProfileFragment : Fragment() {
                         if (isAdmin) R.drawable.bg_badge_gold else R.drawable.bg_badge_primary
                     )
                     binding.menuAdmin.visibility = if (isAdmin) View.VISIBLE else View.GONE
+                    binding.menuPlus.visibility = if (adminStatus == false) View.VISIBLE else View.GONE
                 }
             )
         }

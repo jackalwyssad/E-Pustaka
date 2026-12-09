@@ -18,6 +18,7 @@ class QueueRepository(
     private val booksCollection = firestore.collection(Constants.COLLECTION_BOOKS)
 
     suspend fun joinQueue(userId: String, book: Book, tipe: String = Constants.TIPE_PINJAM): Result<Int> {
+        if (EpustakaApi.protectedBuild) return libraryAction("join", "bookId", book.id, tipe).map { it.getInt("number") }
         return try {
             val effectiveBookId = book.id.ifBlank {
                 throw Exception("Identitas buku tidak valid.")
@@ -83,6 +84,7 @@ class QueueRepository(
     }
 
     suspend fun cancelQueue(queueId: String, bookId: String): Result<Unit> {
+        if (EpustakaApi.protectedBuild) return libraryAction("cancel", "queueId", queueId).map { Unit }
         return try {
             val queueRef = queueCollection.document(queueId)
             val queueDoc = queueRef.get().await()
@@ -159,6 +161,7 @@ class QueueRepository(
     }
 
     suspend fun claimAvailableBook(queueId: String, userId: String, book: Book): Result<String> {
+        if (EpustakaApi.protectedBuild) return libraryAction("claim", "queueId", queueId).map { it.getString("loanId") }
         return try {
             val loanId = loanRepository.borrowBook(userId, book, fromQueue = true).getOrThrow()
             queueCollection.document(queueId).update("status", "dipinjam").await()

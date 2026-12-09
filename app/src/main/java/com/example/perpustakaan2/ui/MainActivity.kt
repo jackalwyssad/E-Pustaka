@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -13,6 +14,7 @@ import com.example.perpustakaan2.R
 import com.example.perpustakaan2.data.model.Loan
 import com.example.perpustakaan2.data.model.QueueEntry
 import com.example.perpustakaan2.data.repository.AuthRepository
+import com.example.perpustakaan2.data.repository.EpustakaApi
 import com.example.perpustakaan2.data.repository.LoanRepository
 import com.example.perpustakaan2.data.repository.QueueRepository
 import com.example.perpustakaan2.databinding.ActivityMainBinding
@@ -24,10 +26,14 @@ import com.example.perpustakaan2.util.Constants
 import com.example.perpustakaan2.util.LibrarySyncService
 import com.example.perpustakaan2.util.NotificationHelper
 import com.example.perpustakaan2.util.ReminderWorker
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
@@ -45,6 +51,9 @@ class MainActivity : AppCompatActivity() {
     private var latestLoans: List<Loan> = emptyList()
     private var latestQueues: List<QueueEntry> = emptyList()
     private var autoBorrowQueueListener: ListenerRegistration? = null
+    private var promoCheckedFor: String? = null
+    private var promoJob: Job? = null
+    private var promoDialog: AlertDialog? = null
 
     private val requestNotificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -194,7 +203,71 @@ class MainActivity : AppCompatActivity() {
     private fun loadFragment(fragment: Fragment) {
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragmentContainer, fragment)
+            .runOnCommit { if (fragment is HomeFragment) showPlusPromo() }
             .commit()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::binding.isInitialized) showPlusPromo()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        showPlusPromo()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        promoDialog?.dismiss()
+        promoDialog = null
+    }
+
+    private fun canShowPlusPromo(uid: String): Boolean =
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !isFinishing && hasWindowFocus() &&
+            authRepository.currentUser?.uid == uid && binding.bottomNavigation.selectedItemId == R.id.nav_home
+
+    private fun showPlusPromo() {
+        val uid = authRepository.currentUser?.uid ?: return
+        if (!EpustakaApi.configured || promoCheckedFor == uid || promoJob?.isActive == true ||
+            !canShowPlusPromo(uid)
+        ) return
+        promoJob = lifecycleScope.launch {
+            try {
+                if (authRepository.hasCurrentAdminSession()) {
+                    promoCheckedFor = uid
+                    return@launch
+                }
+                val api = EpustakaApi()
+                val result = api.get("/plus/promo")
+                if (!canShowPlusPromo(uid)) return@launch
+                if (!result.optBoolean("show")) {
+                    promoCheckedFor = uid
+                    return@launch
+                }
+                val price = rupiah(result.getLong("price"))
+                val promoBinding = com.example.perpustakaan2.databinding.DialogPlusPromoBinding.inflate(layoutInflater)
+                promoBinding.tvPromoPrice.text = price
+                val dialog = MaterialAlertDialogBuilder(this@MainActivity)
+                    .setView(promoBinding.root)
+                    .create()
+                dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+                promoBinding.btnOpenPlusPromo.setOnClickListener {
+                    dialog.dismiss()
+                    startActivity(android.content.Intent(this@MainActivity, PlusActivity::class.java))
+                }
+                promoBinding.btnDismissPlusPromo.setOnClickListener { dialog.dismiss() }
+                promoBinding.btnClosePromo.setOnClickListener { dialog.dismiss() }
+                dialog.show()
+                promoDialog = dialog
+                promoCheckedFor = uid
+                api.post("/plus/promo", JSONObject().put("displayed", true))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // A later visit can retry when the connection is available.
+            }
+        }
     }
 
     fun navigateToSearch() {

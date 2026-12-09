@@ -42,14 +42,12 @@ class LoginActivity : AppCompatActivity() {
                 binding.btnLogin.isEnabled = true
                 result.fold(
                     onSuccess = { user ->
-                        val isAdmin = user.role.equals(Constants.ROLE_ADMIN, ignoreCase = true) ||
-                                email.equals("admin@epustaka.com", ignoreCase = true)
-                        if (isAdmin) {
-                            Toast.makeText(this@LoginActivity, "Selamat datang, Admin!", Toast.LENGTH_SHORT).show()
-                            startActivity(Intent(this@LoginActivity, AdminDashboardActivity::class.java))
+                        val destination = if (user.role.equals(Constants.ROLE_ADMIN, ignoreCase = true)) {
+                            AdminDashboardActivity::class.java
                         } else {
-                            startActivity(Intent(this@LoginActivity, MainActivity::class.java))
+                            MainActivity::class.java
                         }
+                        startActivity(Intent(this@LoginActivity, destination))
                         finish()
                     },
                     onFailure = { e ->
@@ -62,12 +60,6 @@ class LoginActivity : AppCompatActivity() {
 
         binding.tvForgotPassword.setOnClickListener {
             showForgotPasswordDialog()
-        }
-
-        binding.btnQuickAdmin.setOnClickListener {
-            binding.etEmail.setText("admin@epustaka.com")
-            binding.etPassword.setText("admin123")
-            binding.btnLogin.performClick()
         }
 
         binding.btnGuest.setOnClickListener {

@@ -155,40 +155,128 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- Hidden Fields for PDF Picker & URL for code compatibility -->
+            <!-- Hidden Cover URL Field for code compatibility -->
             <EditText
                 android:id="@+id/etCoverUrl"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:visibility="gone" />
 
+            <!-- PDF Document Upload Card -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardPickPdf"
+                style="@style/Widget.Epustaka.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:visibility="gone">
+                android:layout_marginTop="14dp"
+                android:clickable="true"
+                android:focusable="true"
+                app:cardCornerRadius="18dp">
 
-                <TextView
-                    android:id="@+id/tvPdfStatus"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-                <TextView
-                    android:id="@+id/tvPdfPageNotice"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnChoosePdf"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
+                        <FrameLayout
+                            android:layout_width="42dp"
+                            android:layout_height="42dp"
+                            android:background="@drawable/bg_icon_circle_primary">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="Dokumen PDF"
+                                android:src="@drawable/ic_book"
+                                app:tint="@color/primary" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Dokumen PDF Buku"
+                                android:textColor="@color/text_primary"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvPdfStatus"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Belum ada file PDF dipilih"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvPdfPageNotice"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_badge_neutral"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="8dp"
+                        android:text="Pilih file PDF dari penyimpanan HP Anda."
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnChoosePdf"
+                        style="@style/Widget.Epustaka.Button.Outlined"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="12dp"
+                        android:minHeight="46dp"
+                        android:text="Pilih File PDF"
+                        android:textColor="@color/primary"
+                        android:textSize="13sp"
+                        app:backgroundTint="@color/primary_light"
+                        app:cornerRadius="12dp"
+                        app:icon="@drawable/ic_add"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        app:iconSize="18dp"
+                        app:iconTint="@color/primary"
+                        app:strokeColor="@color/primary_container" />
+                </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <EditText
-                android:id="@+id/etPdfUrl"
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilPdfUrl"
+                style="@style/Widget.Epustaka.TextInputLayout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:visibility="gone" />
+                android:layout_marginTop="10dp"
+                android:hint="Atau tempelkan URL PDF online (opsional)"
+                android:visibility="gone">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etPdfUrl"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textUri"
+                    android:singleLine="true"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+            </com.google.android.material.textfield.TextInputLayout>
 
             <!-- Form Fields -->
             <TextView

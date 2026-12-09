@@ -21,12 +21,12 @@ class SplashActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             delay(1500)
-            val nextIntent = if (authRepository.currentUser != null) {
-                Intent(this@SplashActivity, MainActivity::class.java)
-            } else {
-                Intent(this@SplashActivity, LoginActivity::class.java)
+            val destination = when {
+                authRepository.currentUser == null -> LoginActivity::class.java
+                authRepository.hasCurrentAdminSession() -> AdminDashboardActivity::class.java
+                else -> MainActivity::class.java
             }
-            startActivity(nextIntent)
+            startActivity(Intent(this@SplashActivity, destination))
             finish()
         }
     }

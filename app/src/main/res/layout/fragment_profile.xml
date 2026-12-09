@@ -198,6 +198,17 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/menuPlus"
+                    style="@style/Widget.Epustaka.Button.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginVertical="8dp"
+                    android:text="E-Pustaka Plus"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_star" />
+
                 <!-- Item 1: Riwayat Peminjaman -->
                 <LinearLayout
                     android:id="@+id/menuHistory"

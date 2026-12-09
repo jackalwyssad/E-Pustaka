@@ -567,6 +567,76 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- Laporan & Pengaturan Card -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.Epustaka.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:layout_marginTop="16dp"
+                app:cardCornerRadius="20dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:text="Laporan &amp; Pengaturan"
+                        android:textColor="@color/text_primary"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnAdminReports"
+                        style="@style/Widget.Epustaka.Button.Primary"
+                        android:layout_width="match_parent"
+                        android:layout_height="50dp"
+                        android:text="Laporan Perpustakaan &amp; Langganan"
+                        android:textSize="14sp"
+                        app:icon="@drawable/ic_report"
+                        app:iconGravity="textStart"
+                        app:iconPadding="8dp"
+                        app:iconSize="18dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPlusPrice"
+                        style="@style/Widget.Epustaka.Button.Outlined"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="10dp"
+                        android:text="Atur Harga Langganan"
+                        android:textColor="@color/primary"
+                        android:textSize="14sp"
+                        app:backgroundTint="@color/gold_star_light"
+                        app:icon="@drawable/ic_star"
+                        app:iconGravity="textStart"
+                        app:iconPadding="8dp"
+                        app:iconSize="18dp"
+                        app:iconTint="@color/primary_dark"
+                        app:strokeColor="@color/gold_border" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnChangeAdminPassword"
+                        style="@style/Widget.Epustaka.Button.Outlined"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="10dp"
+                        android:text="Ganti Kata Sandi Admin"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        app:icon="@drawable/ic_lock"
+                        app:iconGravity="textStart"
+                        app:iconPadding="8dp"
+                        app:iconSize="18dp"
+                        app:iconTint="@color/primary" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
             <!-- Catalog Section / Kelola Buku List -->
             <RelativeLayout
                 android:id="@+id/layoutAdminCatalogHeader"

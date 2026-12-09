@@ -80,6 +80,17 @@ class PdfReaderActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (com.example.perpustakaan2.data.repository.EpustakaApi.protectedBuild) {
+            startActivity(SecureReaderActivity.open(
+                this,
+                intent.getStringExtra(EXTRA_BOOK_ID).orEmpty(),
+                if (intent.getBooleanExtra(EXTRA_IS_PREVIEW, false)) "preview" else "loan",
+                intent.getIntExtra(EXTRA_START_PAGE, 1),
+                intent.getStringExtra(EXTRA_LOAN_ID).orEmpty()
+            ))
+            finish()
+            return
+        }
         binding = ActivityPdfReaderBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -578,6 +589,6 @@ class PdfReaderActivity : AppCompatActivity() {
         kilatTimer = null
         bookDeletedListener?.remove()
         bookDeletedListener = null
-        pdfHelper.close()
+        if (::pdfHelper.isInitialized) pdfHelper.close()
     }
 }

@@ -2,9 +2,11 @@ package com.example.perpustakaan2.data.repository
 
 import com.example.perpustakaan2.data.model.User
 import com.example.perpustakaan2.util.Constants
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 class AuthRepository(
@@ -41,46 +43,33 @@ class AuthRepository(
         }
     }
 
-    suspend fun login(email: String, pass: String): Result<User> {
-        val isAdminAccount = email.equals("admin@epustaka.com", ignoreCase = true)
+    suspend fun hasCurrentAdminSession(): Boolean = currentAdminStatus() == true
 
-        // 1. Akun Master Admin Bawaan
-        if (isAdminAccount && pass == "admin123") {
-            try {
-                val current = auth.currentUser
-                if (current == null || !current.email.equals(email, ignoreCase = true)) {
-                    try {
-                        auth.signInWithEmailAndPassword(email, pass).await()
-                    } catch (_: Exception) {
-                        try {
-                            auth.createUserWithEmailAndPassword(email, pass).await()
-                        } catch (_: Exception) {
-                            try {
-                                auth.signInAnonymously().await()
-                            } catch (_: Exception) {}
-                        }
-                    }
-                }
-            } catch (_: Exception) {}
-
-            val adminId = auth.currentUser?.uid ?: "admin_master_epustaka"
-            val masterAdmin = User(
-                id = adminId,
-                nama = "Pustakawan Admin",
-                email = "admin@epustaka.com",
-                role = Constants.ROLE_ADMIN,
-                tanggalDaftar = System.currentTimeMillis()
-            )
-            try {
-                firestore.collection(Constants.COLLECTION_USERS)
-                    .document(adminId)
-                    .set(masterAdmin)
-                    .await()
-            } catch (_: Exception) {}
-            return Result.success(masterAdmin)
+    suspend fun currentAdminStatus(): Boolean? {
+        val user = auth.currentUser ?: return null
+        if (!EpustakaApi.protectedBuild) return user.email.equals("admin@epustaka.com", ignoreCase = true)
+        return try {
+            user.getIdToken(false).await().claims["admin"] == true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
         }
+    }
 
-        // 2. Login Akun Firebase Biasa
+    suspend fun changeAdminPassword(currentPassword: String, newPassword: String) {
+        val user = auth.currentUser ?: error("Masuk kembali sebagai admin.")
+        val email = user.email ?: error("Akun ini tidak memiliki sandi email.")
+        check(EpustakaApi.protectedBuild && hasCurrentAdminSession() && auth.currentUser?.uid == user.uid) {
+            "Masuk kembali sebagai admin."
+        }
+        user.reauthenticate(EmailAuthProvider.getCredential(email, currentPassword)).await()
+        user.updatePassword(newPassword).await()
+    }
+
+    suspend fun login(email: String, pass: String): Result<User> {
+        val isAdminAccount = !EpustakaApi.protectedBuild && email.equals("admin@epustaka.com", ignoreCase = true)
+
         return try {
             val authResult = auth.signInWithEmailAndPassword(email, pass).await()
             val firebaseUser = authResult.user ?: throw Exception("Pengguna tidak ditemukan.")
@@ -89,7 +78,8 @@ class AuthRepository(
                 firebaseUser.reload().await()
             } catch (_: Exception) {}
 
-            if (!isAdminAccount && !firebaseUser.isEmailVerified) {
+            val adminClaim = EpustakaApi.protectedBuild && firebaseUser.getIdToken(false).await().claims["admin"] == true
+            if (!isAdminAccount && !adminClaim && !firebaseUser.isEmailVerified) {
                 try {
                     firebaseUser.sendEmailVerification()
                 } catch (_: Exception) {}
@@ -113,7 +103,9 @@ class AuthRepository(
                 )
             }
 
-            if (isAdminAccount && !user.role.equals(Constants.ROLE_ADMIN, ignoreCase = true)) {
+            if (EpustakaApi.protectedBuild) {
+                user = user.copy(role = if (adminClaim) Constants.ROLE_ADMIN else Constants.ROLE_MEMBER)
+            } else if (isAdminAccount && !user.role.equals(Constants.ROLE_ADMIN, ignoreCase = true)) {
                 user = user.copy(role = Constants.ROLE_ADMIN, nama = "Pustakawan Admin")
             }
 
@@ -124,6 +116,14 @@ class AuthRepository(
     }
 
     suspend fun sendPasswordReset(email: String): Result<String> {
+        if (EpustakaApi.protectedBuild) return try {
+            auth.sendPasswordResetEmail(email.trim()).await()
+            Result.success("Jika email terdaftar, tautan reset akan dikirim.")
+        } catch (error: com.google.firebase.auth.FirebaseAuthInvalidUserException) {
+            Result.success("Jika email terdaftar, tautan reset akan dikirim.")
+        } catch (error: Exception) {
+            Result.failure(Exception(Constants.translateError(error)))
+        }
         val trimmedEmail = email.trim()
         if (trimmedEmail.isEmpty()) {
             return Result.failure(Exception("Alamat email tidak boleh kosong."))
@@ -196,8 +196,8 @@ class AuthRepository(
 
     suspend fun getUserProfile(userId: String): Result<User> {
         val current = auth.currentUser
-        val isMasterAdmin = userId == "admin_master_epustaka" ||
-                (current != null && current.email.equals("admin@epustaka.com", ignoreCase = true))
+        val isMasterAdmin = !EpustakaApi.protectedBuild && (userId == "admin_master_epustaka" ||
+                (current != null && current.email.equals("admin@epustaka.com", ignoreCase = true)))
 
         if (isMasterAdmin) {
             val adminUser = User(
@@ -214,9 +214,14 @@ class AuthRepository(
 
         return try {
             val doc = firestore.collection(Constants.COLLECTION_USERS).document(userId).get().await()
-            val user = if (doc.exists()) User.fromSnapshot(doc) else throw Exception("Data profil tidak ditemukan.")
+            val user = if (doc.exists()) User.fromSnapshot(doc) else if (current?.uid == userId) {
+                User(id = userId, nama = current.displayName.orEmpty(), email = current.email.orEmpty())
+            } else throw Exception("Data profil tidak ditemukan.")
 
-            val finalUser = if (user.email.equals("admin@epustaka.com", ignoreCase = true)) {
+            val finalUser = if (EpustakaApi.protectedBuild && current?.uid == userId) {
+                val admin = current.getIdToken(false).await().claims["admin"] == true
+                user.copy(role = if (admin) Constants.ROLE_ADMIN else Constants.ROLE_MEMBER)
+            } else if (user.email.equals("admin@epustaka.com", ignoreCase = true)) {
                 user.copy(role = Constants.ROLE_ADMIN, nama = "Pustakawan Admin")
             } else {
                 user

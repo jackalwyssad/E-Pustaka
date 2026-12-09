@@ -1,6 +1,12 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.google.services)
+}
+
+val localApiUrl = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { contents ->
+    Properties().apply { load(contents.reader()) }.getProperty("epustakaApiUrl", "")
 }
 
 android {
@@ -17,6 +23,11 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        val backend = providers.gradleProperty("epustakaApiUrl").orElse(localApiUrl).orElse("").get().trim()
+        require(backend.isEmpty() || backend.matches(Regex("https://[a-zA-Z0-9._:/-]+"))) {
+            "epustakaApiUrl must be an HTTPS endpoint"
+        }
+        buildConfigField("String", "EPUSTAKA_API_URL", "\"$backend\"")
     }
 
     buildTypes {
@@ -36,6 +47,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
 

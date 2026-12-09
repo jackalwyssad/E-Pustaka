@@ -20,6 +20,8 @@ class LoanRepository(
     private val usersCollection = firestore.collection(Constants.COLLECTION_USERS)
 
     suspend fun borrowBook(userId: String, book: Book, fromQueue: Boolean = false): Result<String> {
+        if (EpustakaApi.protectedBuild) return libraryAction("borrow", "bookId", book.id)
+            .map { it.getString("loanId") }
         return try {
             val effectiveBookId = book.id.ifBlank {
                 throw Exception("Identitas buku tidak valid atau belum tersimpan.")
@@ -105,6 +107,8 @@ class LoanRepository(
     }
 
     suspend fun startQuickSession(userId: String, book: Book): Result<String> {
+        if (EpustakaApi.protectedBuild) return libraryAction("borrow", "bookId", book.id, "kilat")
+            .map { it.getString("loanId") }
         return try {
             val effectiveBookId = book.id.ifBlank {
                 throw Exception("Identitas buku tidak valid atau belum tersimpan.")
@@ -161,6 +165,7 @@ class LoanRepository(
     }
 
     suspend fun returnBook(loanId: String): Result<Unit> {
+        if (EpustakaApi.protectedBuild) return libraryAction("return", "loanId", loanId).map { Unit }
         return try {
             val loanRef = loansCollection.document(loanId)
             val returnedLoan = firestore.runTransaction { transaction ->
@@ -296,6 +301,7 @@ class LoanRepository(
     }
 
     suspend fun extendLoan(loanId: String): Result<Unit> {
+        if (EpustakaApi.protectedBuild) return libraryAction("extend", "loanId", loanId).map { Unit }
         return try {
             val loanRef = loansCollection.document(loanId)
             val loanDoc = loanRef.get().await()

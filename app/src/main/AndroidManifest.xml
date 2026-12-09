@@ -55,6 +55,10 @@
             android:name=".ui.PdfReaderActivity"
             android:exported="false" />
 
+        <activity android:name=".ui.SecureReaderActivity" android:exported="false" />
+        <activity android:name=".ui.PlusActivity" android:exported="false" />
+        <activity android:name=".ui.AdminReportsActivity" android:exported="false" />
+
         <activity
             android:name=".ui.AdminDashboardActivity"
             android:exported="false" />

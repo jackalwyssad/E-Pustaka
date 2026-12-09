@@ -271,6 +271,16 @@
                 android:orientation="vertical">
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPlusRead"
+                    style="@style/Widget.Epustaka.Button.Primary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:text="Baca Sekarang dengan Plus"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_star" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnContinueReading"
                     style="@style/Widget.Epustaka.Button.Primary"
                     android:layout_width="match_parent"

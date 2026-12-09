@@ -18,6 +18,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import coil.load
+import coil.size.Size
 import com.example.perpustakaan2.R
 import com.example.perpustakaan2.data.repository.EpustakaApi
 import com.example.perpustakaan2.databinding.ActivityPlusBinding
@@ -40,6 +41,7 @@ class PlusActivity : AppCompatActivity() {
     private lateinit var binding: ActivityPlusBinding
     private var loadJob: Job? = null
     private var selectedQr: String? = null
+    private var loadedQrUrl: String? = null
     private var isPlusActive: Boolean = false
     private var activePrice: Long = 0L
 
@@ -348,19 +350,26 @@ class PlusActivity : AppCompatActivity() {
         val url = paymentQrUrl(order.optString("qrUrl"))
         if (url != null) {
             binding.cardQrFrame.visibility = View.VISIBLE
-            binding.layoutQrLoading.visibility = View.VISIBLE
-            binding.tvQrStatus.text = "Memuat kode QRIS..."
-            binding.ivQrCode.visibility = View.GONE
+            if (loadedQrUrl != url) {
+                binding.layoutQrLoading.visibility = View.VISIBLE
+                binding.pbQrLoading.visibility = View.VISIBLE
+                binding.tvQrStatus.text = "Memuat kode QRIS..."
+                binding.ivQrCode.visibility = View.INVISIBLE
+            }
             binding.ivQrCode.contentDescription = "Kode QRIS ${rupiah(total)}"
             binding.ivQrCode.load(url) {
+                size(Size.ORIGINAL)
                 listener(
                     onSuccess = { _, _ ->
+                        loadedQrUrl = url
                         binding.layoutQrLoading.visibility = View.GONE
                         binding.ivQrCode.visibility = View.VISIBLE
                     },
                     onError = { _, _ ->
+                        loadedQrUrl = null
                         binding.layoutQrLoading.visibility = View.VISIBLE
-                        binding.ivQrCode.visibility = View.GONE
+                        binding.pbQrLoading.visibility = View.GONE
+                        binding.ivQrCode.visibility = View.INVISIBLE
                         binding.tvQrStatus.text = "QR gagal dimuat. Tekan Cek status untuk memuat ulang."
                     }
                 )
@@ -379,6 +388,7 @@ class PlusActivity : AppCompatActivity() {
             }
             binding.btnContinueQr.visibility = View.GONE
         } else {
+            loadedQrUrl = null
             binding.cardQrFrame.visibility = View.GONE
             binding.tvQrInstructions.visibility = View.GONE
             binding.btnSaveQr.visibility = View.GONE

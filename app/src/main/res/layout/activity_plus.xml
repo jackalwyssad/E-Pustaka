@@ -553,22 +553,33 @@
                                 app:strokeColor="@color/outline"
                                 app:strokeWidth="1.5dp">
 
-                                <LinearLayout
+                                <FrameLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:gravity="center"
-                                    android:orientation="vertical"
+                                    android:minHeight="292dp"
                                     android:padding="16dp">
+
+                                    <ImageView
+                                        android:id="@+id/ivQrCode"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="260dp"
+                                        android:layout_gravity="center"
+                                        android:adjustViewBounds="true"
+                                        android:contentDescription="Kode QRIS"
+                                        android:scaleType="fitCenter"
+                                        android:visibility="invisible" />
 
                                     <LinearLayout
                                         android:id="@+id/layoutQrLoading"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
+                                        android:layout_gravity="center"
                                         android:gravity="center"
                                         android:orientation="vertical"
-                                        android:paddingVertical="36dp">
+                                        android:paddingVertical="24dp">
 
                                         <ProgressBar
+                                            android:id="@+id/pbQrLoading"
                                             android:layout_width="32dp"
                                             android:layout_height="32dp"
                                             android:indeterminateTint="@color/primary" />
@@ -583,16 +594,7 @@
                                             android:textColor="@color/text_secondary"
                                             android:textSize="13sp" />
                                     </LinearLayout>
-
-                                    <ImageView
-                                        android:id="@+id/ivQrCode"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="260dp"
-                                        android:adjustViewBounds="true"
-                                        android:contentDescription="Kode QRIS"
-                                        android:scaleType="fitCenter"
-                                        android:visibility="gone" />
-                                </LinearLayout>
+                                </FrameLayout>
                             </com.google.android.material.card.MaterialCardView>
 
                             <TextView

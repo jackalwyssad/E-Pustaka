@@ -1,0 +1,36 @@
+{
+  "indexes": [
+    { "collectionGroup": "paymentOrders", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "mode", "order": "ASCENDING" }, { "fieldPath": "uid", "order": "ASCENDING" },
+      { "fieldPath": "createdAt", "order": "DESCENDING" }
+    ] },
+    { "collectionGroup": "paymentOrders", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "mode", "order": "ASCENDING" }, { "fieldPath": "uid", "order": "ASCENDING" },
+      { "fieldPath": "activatedAt", "order": "ASCENDING" }
+    ] },
+    { "collectionGroup": "paymentOrders", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "mode", "order": "ASCENDING" }, { "fieldPath": "status", "order": "ASCENDING" },
+      { "fieldPath": "nextCheckAt", "order": "ASCENDING" }
+    ] },
+    { "collectionGroup": "paymentOrders", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "mode", "order": "ASCENDING" }, { "fieldPath": "provider", "order": "ASCENDING" },
+      { "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "nextCheckAt", "order": "ASCENDING" }
+    ] },
+    { "collectionGroup": "paymentOrders", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "mode", "order": "ASCENDING" }, { "fieldPath": "createdAt", "order": "ASCENDING" }
+    ] },
+    { "collectionGroup": "paymentOrders", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "mode", "order": "ASCENDING" }, { "fieldPath": "paidAt", "order": "ASCENDING" }
+    ] },
+    { "collectionGroup": "paymentRefunds", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "mode", "order": "ASCENDING" }, { "fieldPath": "refundedAt", "order": "ASCENDING" }
+    ] },
+    { "collectionGroup": "loans", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "tanggalJatuhTempo", "order": "ASCENDING" }
+    ] },
+    { "collectionGroup": "loans", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "userId", "order": "ASCENDING" }, { "fieldPath": "status", "order": "ASCENDING" }
+    ] }
+  ],
+  "fieldOverrides": []
+}

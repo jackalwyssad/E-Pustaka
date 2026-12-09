@@ -1,0 +1,105 @@
+import { adminReport } from './reports.js';
+import { readerRequest } from './reader.js';
+import { libraryAction } from './library.js';
+
+const PROMO_VERSION = 2;
+
+export function createApiHandler({ db, verifyIdToken, openPage, createPayments, webhookPath, publishBook }) {
+  return async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Content-Type-Options', 'nosniff');
+    try {
+      const payments = createPayments();
+      const path = req.path.replace(/\/$/, '');
+      if (req.method === 'POST' && path === webhookPath) {
+        const valid = await payments.webhook(req.body, {
+          raw: req.rawBody, signature: req.get('X-APIQris-Signature')
+        });
+        return res.sendStatus(valid ? 200 : 401);
+      }
+      const user = await identify(req, verifyIdToken);
+      const pdfBookId = /^\/admin\/books\/([\w-]{1,120})\/pdf$/.exec(path)?.[1];
+      if (pdfBookId && req.method === 'POST' && req.is('application/pdf')) {
+        if (!user) return res.status(401).json({ message: 'Silakan masuk kembali.' });
+        if (user.admin !== true) return res.status(403).json({ message: 'Upload PDF hanya tersedia untuk admin.' });
+        if (!publishBook) return res.status(503).json({ message: 'Layanan penerbitan PDF belum aktif di server.' });
+        const pdfBuffer = Buffer.isBuffer(req.body) ? req.body : req.rawBody;
+        return res.json(await publishBook(pdfBookId, pdfBuffer));
+      }
+      const limited = req.method === 'GET' || (req.method === 'POST' && req.is('application/json'));
+      if (!limited) return res.sendStatus(405);
+      if (path.startsWith('/reader/')) {
+        return await readerRequest(db, openPage, req, res, path, user, payments.mode);
+      }
+      if (!user) return res.status(401).json({ message: 'Silakan masuk kembali.' });
+      if (path === '/admin/plus/price') {
+        if (user.admin !== true) return res.status(403).json({ message: 'Harga Plus hanya dapat diubah oleh admin.' });
+        return res.json(req.method === 'POST'
+          ? await payments.setPrice(req.body?.price, user.uid)
+          : await payments.pricing());
+      }
+      if (path === '/reports' && req.method === 'GET') {
+        if (user.admin !== true) return res.status(403).json({ message: 'Laporan hanya tersedia untuk admin.' });
+        return res.json(await adminReport(db, req.query, Date.now(), payments.mode));
+      }
+      if (path === '/library/action' && req.method === 'POST') {
+        return res.json(await libraryAction(db, user, req.body));
+      }
+      if (path === '/plus' && req.method === 'GET') {
+        return res.json({ ...await payments.state(user.uid), admin: user.admin === true });
+      }
+      if (path === '/plus/promo') {
+        if (user.admin === true) return res.json({ show: false });
+        const displayed = req.method === 'POST' && req.body?.displayed === true;
+        const state = displayed ? null : await payments.state(user.uid);
+        if (state && (!state.checkoutEnabled || state.endsAt > Date.now())) {
+          return res.json({ show: false });
+        }
+        const ref = db.collection('plusPromos').doc(user.uid);
+        if (req.method === 'GET') {
+          const previous = await ref.get();
+          return res.json({ show: (previous.get('version') || 0) < PROMO_VERSION, price: state.price });
+        }
+        // Older APKs still record the first promotion in their original POST request.
+        const version = displayed ? PROMO_VERSION : 1;
+        const show = await db.runTransaction(async tx => {
+          const promo = await tx.get(ref);
+          if (promo.get('version') >= version) return false;
+          tx.set(ref, { version, seenAt: Date.now() });
+          return true;
+        });
+        return res.json(displayed ? { show: false } : { show, price: state.price });
+      }
+      if (user.admin === true) return res.sendStatus(403);
+      if (path === '/plus/order' && req.method === 'POST') {
+        const order = await payments.create(user.uid, req.body?.expectedPrice);
+        return order ? res.json(order) : res.status(503).json({ message: 'Pembayaran QRIS belum aktif.' });
+      }
+      const orderId = /^\/plus\/order\/(ep-[\da-f-]{36})$/.exec(path)?.[1];
+      if (orderId && req.method === 'GET') {
+        const order = await payments.reconcile(orderId, user.uid);
+        return order ? res.json(order) : res.sendStatus(404);
+      }
+      return res.sendStatus(404);
+    } catch (error) {
+      if (res.headersSent || res.destroyed) return;
+      if (error.code?.startsWith?.('auth/')) return res.sendStatus(401);
+      if (Number.isInteger(error.status) && error.status >= 400 && error.status < 600) {
+        return res.status(error.status).json({ message: error.message });
+      }
+      if (/^(Tanggal|Pilih rentang|Jenis laporan|Data terlalu banyak)/.test(error.message)) {
+        return res.status(400).json({ message: error.message });
+      }
+      console.error('E-Pustaka request failed', { path: req.path, code: error.code, message: error.message });
+      return res.status(503).json({ message: 'Layanan sementara tidak tersedia. Coba lagi.' });
+    }
+  };
+}
+
+async function identify(req, verifyIdToken) {
+  const header = req.get('Authorization');
+  if (!header) return null;
+  const token = /^Bearer ([\w.-]+)$/.exec(header)?.[1];
+  if (!token) throw Object.assign(new Error('Token tidak valid.'), { status: 401 });
+  return verifyIdToken(token);
+}

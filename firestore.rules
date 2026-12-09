@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function admin() { return signedIn() && request.auth.token.get('admin', false) == true; }
+    function own(uid) { return signedIn() && request.auth.uid == uid; }
+    function owned() { return own(resource.data.userId); }
+    function createsOwn() { return own(request.resource.data.userId); }
+    function changedOnly(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
+    function noPdf() {
+      return request.resource.data.get('urlPdf', '') == '' && request.resource.data.get('pdfUrl', '') == '';
+    }
+
+    match /users/{uid} {
+      allow read: if own(uid) || admin();
+      allow create: if own(uid) && request.resource.data.get('role', 'member') == 'member';
+      allow update: if own(uid) && changedOnly([
+        'nama', 'fotoProfil', 'streakHari', 'totalHalamanDibaca', 'totalBukuDibaca', 'terakhirBaca', 'terakhirBacaHari', 'lastReadDate'
+      ]);
+    }
+    match /books/{id} {
+      allow read: if true;
+      allow create: if admin() && noPdf();
+      allow update: if admin() && noPdf() ||
+        signedIn() && changedOnly(['rataRating', 'jumlahRating']);
+      allow delete: if admin();
+    }
+    match /categories/{id} {
+      allow read: if true;
+      allow write: if admin();
+    }
+    match /loans/{id} {
+      allow read: if owned() || admin();
+      allow update: if owned() && changedOnly(['halamanTerakhir', 'terakhirDibaca', 'jumlahHalaman'])
+        || admin() && changedOnly(['status', 'tanggalKembali']) && request.resource.data.status == 'buku_dihapus';
+    }
+    match /queue/{id} {
+      allow read: if owned() || admin();
+      allow delete: if admin();
+    }
+    match /favorites/{id} {
+      allow read, delete: if owned();
+      allow create: if createsOwn();
+    }
+    match /reviews/{id} {
+      allow read: if true;
+      allow create: if createsOwn();
+      allow update: if owned() && createsOwn() && request.resource.data.bookId == resource.data.bookId;
+      allow delete: if owned() || admin();
+    }
+  }
+}

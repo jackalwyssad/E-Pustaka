@@ -1,257 +1,232 @@
 # E-Pustaka
 
-Aplikasi Perpustakaan Digital berbasis Android (Kotlin) dengan arsitektur berbasis Repository, **Firebase Authentication**, **Cloud Firestore** (real-time), pembaca PDF bawaan (`PdfRenderer`), serta unggah media lintas perangkat tanpa memerlukan paket berbayar Firebase Blaze.
+Aplikasi perpustakaan digital berbasis Android (Kotlin) yang menggunakan **Firebase Authentication** dan **Cloud Firestore** untuk penyimpanan data real-time. Proyek ini juga dilengkapi backend lokal/cloud berbasis **Node.js** untuk mendukung layanan langganan **E-Pustaka Plus** (pembayaran QRIS), laporan admin dengan ekspor Excel, serta pembaca buku privat.
 
 ---
 
 ## Fitur Utama
 
-### 1. Autentikasi & Manajemen Akun
-- **Login & Registrasi**: Pendaftaran akun member menggunakan email dan kata sandi melalui Firebase Authentication.
-- **Lupa Kata Sandi**: Mengirim tautan reset kata sandi ke email pengguna (disertai validasi apakah email sudah terdaftar di sistem).
-- **Mode Tamu (Guest)**: Pengguna dapat menjelajahi katalog, melihat ulasan, dan membaca cuplikan buku tanpa login.
-- **Akun Admin Bawaan**: Tersedia tombol login cepat untuk Admin guna mengelola buku, kategori, dan pengguna.
+### Pengguna (Member)
+- **Autentikasi Akun**: Daftar akun baru dengan verifikasi email, login, reset kata sandi melalui email (dengan validasi apakah email sudah terdaftar), serta **Mode Tamu** untuk menjelajahi katalog dan membaca cuplikan buku tanpa masuk.
+- **Katalog & Pencarian**: Halaman beranda dengan sapaan pengguna, *reading streak* harian, daftar buku terpopuler, filter kategori, pencarian real-time berdasarkan judul atau penulis, serta daftar buku favorit.
+- **Peminjaman, Sesi Kilat & Antrean**:
+  - **Pinjaman Reguler (7 hari)**: Maksimal 3 buku aktif per pengguna dengan pencatatan jatuh tempo dan halaman terakhir yang dibaca.
+  - **Sesi Baca Kilat (2 jam)**: Akses baca langsung berdurasi 2 jam lengkap dengan hitung mundur dan pengembalian otomatis saat waktu berakhir.
+  - **Sistem Antrean**: Jika stok buku habis (baik reguler maupun Sesi Kilat), pengguna dapat masuk ke antrean. Saat stok kembali tersedia, buku otomatis dipinjamkan ke pengantre pertama disertai notifikasi latar belakang.
+  - **Sinkronisasi Buku Dihapus**: Jika admin menghapus buku yang sedang dipinjam atau dibaca, pinjaman aktif otomatis dihentikan dan layar pembaca menutup dengan pemberitahuan.
+- **Pembaca Buku**: Cuplikan gratis 20% untuk pengunjung/non-peminjam, akses baca penuh untuk peminjam aktif atau anggota Plus, mode baca gelap (*dark reader*), penyimpanan progres halaman otomatis, dan pembaca privat berbasis halaman aman (`SecureReaderActivity`).
+- **Ulasan & Profil**: Hanya pengguna yang sedang atau pernah meminjam buku yang dapat menulis rating dan ulasan. Foto profil dipilih langsung dari galeri perangkat, dan perubahan nama maupun foto profil ikut diperbarui pada ulasan yang sudah ditulis.
+- **E-Pustaka Plus**: Paket langganan 30 hari untuk membaca koleksi digital tanpa antre stok, dibayar lewat kode QRIS dengan verifikasi otomatis dan konfirmasi pembayaran.
 
-### 2. Katalog, Pencarian & Favorit
-- **Beranda**: Menampilkan sapaan pengguna, *reading streak* harian, filter kategori dinamis, daftar **Buku Terpopuler**, dan **Koleksi Buku**.
-- **Pencarian**: Pencarian real-time berdasarkan judul atau penulis serta filter kategori.
-- **Buku Favorit**: Simpan buku ke daftar favorit pribadi yang tersinkronisasi per akun.
-
-### 3. Peminjaman Reguler, Sesi Kilat & Antrean
-- **Pinjaman Reguler (7 Hari)**: Batas maksimal 3 buku aktif sekaligus per pengguna dengan pelacakan jatuh tempo dan halaman terakhir yang dibaca.
-- **Sesi Baca Kilat (2 Jam)**: Akses baca langsung selama 2 jam tanpa menunggu antrean reguler, lengkap dengan *countdown timer* di pembaca PDF dan pengembalian otomatis saat waktu habis.
-- **Sistem Antrean (Queue)**: Jika stok reguler habis, pengguna dapat masuk ke antrean peminjaman dan mengklaim buku saat giliran tersedia.
-- **Penanganan Buku Dihapus**: Jika Admin menghapus buku yang sedang dipinjam atau sedang dibaca, pinjaman aktif dan antrean otomatis dihentikan, dan layar pembaca PDF/detail buku langsung menutup dengan pemberitahuan.
-
-### 4. Pembaca PDF Terintegrasi (`PdfRendererHelper`)
-- **Cuplikan Gratis (20%)**: Pengunjung atau pengguna yang belum meminjam hanya dapat membaca 20% awal isi buku.
-- **Akses Penuh**: Peminjam aktif (7 hari maupun Sesi Kilat) dapat membaca seluruh halaman dengan slider navigasi, mode gelap (*dark reader*), dan sinkronisasi progres halaman otomatis ke Firestore.
-- **Smart Disk Cache**: Berkas PDF yang telah diunduh otomatis disimpan di cache perangkat sehingga pembacaan berikutnya jauh lebih cepat.
-
-### 5. Ulasan, Rating & Profil
-- **Validasi Pemberi Ulasan**: Hanya pengguna yang pernah atau sedang meminjam buku (7 hari atau Sesi Kilat) yang dapat memberikan rating dan menulis ulasan; pengguna lain hanya dapat membaca ulasan.
-- **Edit & Hapus Ulasan**: Pemilik ulasan dapat memperbarui atau menghapus ulasannya sendiri, dan rata-rata rating buku dihitung ulang otomatis.
-- **Foto & Nama Profil Real-Time**: Foto profil dapat dipilih langsung dari galeri perangkat (dikompresi otomatis lalu diunggah ke Cloud). Perubahan nama maupun foto profil otomatis ikut memperbarui data pada seluruh ulasan milik pengguna tersebut.
-
-### 6. Panel Admin
-- **Dashboard Statistik**: Pantau ringkasan jumlah buku, kategori, dan pengguna terdaftar.
-- **Kelola Buku (Tambah / Edit / Hapus)**:
-  - Pilih sampul dan berkas PDF langsung dari penyimpanan HP (lintas versi Android dengan `OpenDocument`, penanganan rotasi EXIF, dan kompresi gambar sampul otomatis).
-  - Dukungan multi-host Cloud gratis (`CloudUploader`) dengan DNS IPv4-first serta konversi otomatis tautan Google Drive / Dropbox menjadi tautan unduhan langsung.
-  - Deteksi jumlah halaman PDF secara instan langsung dari berkas lokal.
-- **Kelola Kategori & Pengguna**: Tambah/edit/hapus kategori buku serta pantau daftar akun pengguna.
+### Admin
+- **Dashboard & Manajemen Data**: Ringkasan jumlah buku, kategori, pengguna, dan daftar pinjaman aktif.
+- **Kelola Buku**: Tambah, ubah, dan hapus buku, unggah sampul serta file PDF langsung dari penyimpanan perangkat, serta deteksi jumlah halaman PDF secara otomatis.
+- **Kelola Kategori & Pengguna**: Manajemen kategori buku dan pemantauan akun terdaftar.
+- **Laporan & Ekspor Excel**: Tampilan laporan tab **Perpustakaan** dan **Langganan & Bayar**, dilengkapi fitur ekspor file `.xlsx` berdasarkan rentang bulan dan tahun.
+- **Pengaturan Admin**: Pengaturan harga dasar langganan E-Pustaka Plus dan fitur ganti kata sandi admin.
 
 ---
 
-## Teknologi & Dependensi
+## Teknologi yang Digunakan
 
-| Komponen | Keterangan |
+| Bagian | Teknologi |
 |---|---|
-| **Bahasa** | Kotlin (Java Compatibility 17) |
-| **SDK Android** | `minSdk = 24`, `targetSdk = 36`, `compileSdk = 36` |
-| **UI & Layout** | Material 3 (`material`), XML Layout, ViewBinding, ConstraintLayout, RecyclerView, SwipeRefreshLayout |
-| **Backend & Database** | Firebase Authentication, Cloud Firestore, Firebase Storage (opsional) |
-| **Jaringan & Media** | OkHttp (via Firebase/CloudUploader), Coil (image loading & caching), Android `PdfRenderer` |
-| **Asynchronous** | Kotlin Coroutines & Flow (`kotlinx-coroutines-android`, `kotlinx-coroutines-play-services`) |
+| **Aplikasi Android** | Kotlin (JVM 17), Android SDK `minSdk 24` / `targetSdk 36`, Material 3, XML Layout, ViewBinding |
+| **Asinkron & Latar Belakang** | Kotlin Coroutines, WorkManager, Foreground Service (`LibrarySyncService`) |
+| **Media & Pembaca** | Coil 2.7 (memuat & cache gambar), Android `PdfRenderer` |
+| **Database & Auth** | Firebase Authentication, Cloud Firestore, Firebase Storage (opsional) |
+| **Backend (`functions/`)** | Node.js 22, Express 5, Firebase Admin SDK, Firebase Functions, Python + `pymupdf` (render halaman PDF privat) |
+| **Pembayaran** | Integrasi QRIS melalui APIQris (mendukung mode *sandbox* maupun *live*) atau Midtrans Sandbox |
 
 ---
 
 ## Struktur Proyek
 
 ```text
-app/src/main/java/com/example/perpustakaan2/
-├── adapter/
-│   ├── AdminBookAdapter.kt
-│   ├── BookAdapter.kt
-│   ├── CategoryChipAdapter.kt
-│   ├── LoanAdapter.kt
-│   ├── ManageCategoryAdapter.kt
-│   ├── PopularBookAdapter.kt
-│   ├── QueueAdapter.kt
-│   ├── ReviewAdapter.kt
-│   └── UserAdapter.kt
-├── data/
-│   ├── model/
-│   │   ├── Book.kt
-│   │   ├── Category.kt
-│   │   ├── Loan.kt
-│   │   ├── QueueEntry.kt
-│   │   ├── Review.kt
-│   │   └── User.kt
-│   └── repository/
-│       ├── AuthRepository.kt
-│       ├── BookRepository.kt
-│       ├── CategoryRepository.kt
-│       ├── LoanRepository.kt
-│       ├── QueueRepository.kt
-│       └── UserRepository.kt
-├── ui/
-│   ├── fragment/
-│   │   ├── BookshelfFragment.kt
-│   │   ├── HomeFragment.kt
-│   │   ├── ProfileFragment.kt
-│   │   └── SearchFragment.kt
-│   ├── AddEditBookActivity.kt
-│   ├── AdminDashboardActivity.kt
-│   ├── BookDetailActivity.kt
-│   ├── FavoritesActivity.kt
-│   ├── LoginActivity.kt
-│   ├── MainActivity.kt
-│   ├── ManageCategoriesActivity.kt
-│   ├── PdfReaderActivity.kt
-│   ├── ReadingHistoryActivity.kt
-│   ├── RegisterActivity.kt
-│   ├── SplashActivity.kt
-│   └── UserListActivity.kt
-└── util/
-    ├── CloudUploader.kt
-    ├── Constants.kt
-    ├── DummyData.kt
-    └── PdfRendererHelper.kt
+perpustakaan2/
+├── app/
+│   ├── build.gradle.kts
+│   ├── google-services.json.example      # Contoh struktur konfigurasi Firebase
+│   └── src/
+│       ├── main/
+│       │   ├── AndroidManifest.xml
+│       │   ├── java/com/example/perpustakaan2/
+│       │   │   ├── adapter/              # Adapter RecyclerView (buku, pinjaman, antrean, ulasan, admin)
+│       │   │   ├── data/
+│       │   │   │   ├── model/            # Model data (Book, Category, Loan, QueueEntry, Review, User)
+│       │   │   │   └── repository/       # Repository Firestore, Auth, Laporan lokal, & EpustakaApi
+│       │   │   ├── ui/                   # Activity, Fragment, dialog, pembaca PDF/privat, ekspor Excel
+│       │   │   └── util/                 # Constants, CloudUploader, PdfRendererHelper, Notifikasi & Sync
+│       │   └── res/                      # Layout XML, drawable, warna, dan tema Material 3
+│       └── test/                         # Unit test Android (PaymentQrTest, ReportWorkbookTest)
+├── functions/                            # Backend Node.js (API QRIS, laporan, pembaca & upload PDF privat)
+│   ├── local-server.js                   # Server lokal untuk dijalankan di PC tanpa Firebase Blaze
+│   ├── index.js                          # Entry point Firebase Cloud Functions
+│   ├── http-api.js, apiqris.js, payments.js, library.js, reader.js, reports.js, publish.js, media.js
+│   ├── scripts/                          # Skrip bantu admin (grant-admin, publish-book, render-book.py)
+│   └── test/                             # Unit & integration test backend
+├── firebase.json                         # Konfigurasi proyek & emulator Firebase
+├── firestore.rules                       # Aturan keamanan Cloud Firestore
+├── firestore.indexes.json                # Indeks query Cloud Firestore
+└── storage.rules                         # Aturan keamanan Firebase Storage
 ```
+
+---
+
+## Prasyarat
+
+Sebelum menjalankan proyek, pastikan perangkat sudah memiliki:
+1. **Android Studio** (disarankan versi terbaru dengan JDK 17 bawaan).
+2. **Perangkat Android fisik** (USB Debugging aktif) atau **Android Emulator** dengan Android 7.0 (API 24) ke atas.
+3. File konfigurasi **`app/google-services.json`** dari proyek Firebase.
+4. *(Opsional — hanya diperlukan jika ingin menjalankan backend lokal)* **Node.js 22+** dan **Python 3** dengan pustaka `pymupdf` (`pip install pymupdf`).
+
+---
+
+## Cara Menjalankan Proyek
+
+Proyek ini bisa dijalankan dalam **dua mode**, tergantung kebutuhan pengujian:
+- **Mode Standar (Android + Firebase saja)**: Cara tercepat untuk langsung membuka dan mencoba aplikasi di Android Studio (katalog, peminjaman 7 hari, Sesi Kilat 2 jam, antrean, favorit, ulasan, panel admin, dan laporan perpustakaan).
+- **Mode Lengkap (Android + Backend Lokal Node.js)**: Diperlukan untuk mencoba fitur **E-Pustaka Plus (pembayaran QRIS)**, **Pembaca Privat**, **Laporan Langganan & Bayar**, dan **Upload PDF langsung dari Admin ke server lokal** (tetap bisa berjalan di paket gratis Firebase Spark tanpa perlu Blaze).
+
+### Opsi 1: Menjalankan Aplikasi Android (Mode Standar)
+
+1. **Clone repositori ini**:
+   ```bash
+   git clone https://github.com/jackalwyssad/E-Pustaka.git
+   cd E-Pustaka
+   ```
+
+2. **Pasang file `app/google-services.json`**:
+   File ini tidak disertakan di GitHub demi keamanan. Pilih salah satu cara:
+   - **Menggunakan database yang sudah ada**: Minta file `google-services.json` dari pemilik proyek, lalu letakkan di `app/google-services.json`.
+   - **Membuat proyek Firebase sendiri**:
+     1. Buka [Firebase Console](https://console.firebase.google.com/) dan buat proyek baru.
+     2. Tambahkan aplikasi Android dengan Package Name: `com.example.perpustakaan2`.
+     3. Unduh `google-services.json` dan simpan di `app/google-services.json` (contoh format tersedia di `app/google-services.json.example`).
+     4. Aktifkan **Authentication** → *Sign-in method* → **Email/Password**.
+     5. Buat database **Cloud Firestore** (untuk demo standar tanpa backend, atur rules sementara agar pengguna yang login dapat membaca/menulis data; untuk keamanan penuh gunakan `firestore.rules` di repositori ini bersama Mode Lengkap).
+
+3. **Buka di Android Studio dan Jalankan**:
+   - Buka folder proyek melalui **File → Open** di Android Studio.
+   - Tunggu proses **Gradle Sync** hingga selesai.
+   - Pilih Emulator atau HP Android yang terhubung, lalu klik tombol **Run (▶)**.
+   - Atau jalankan lewat terminal Windows PowerShell:
+     ```powershell
+     .\gradlew.bat installDebug
+     ```
+
+---
+
+### Opsi 2: Menjalankan Mode Lengkap (dengan Backend Lokal Node.js)
+
+Mode ini menjalankan server backend di PC lokal lalu menghubungkannya ke aplikasi Android melalui HTTPS Quick Tunnel.
+
+1. **Siapkan kredensial Service Account Firebase**:
+   - Di Firebase Console, buka **Project Settings → Service accounts → Generate new private key**.
+   - Simpan file `.json` tersebut **di luar folder repositori** (jangan pernah di-commit ke Git).
+   - Setel environment variable di PowerShell:
+     ```powershell
+     $env:GOOGLE_APPLICATION_CREDENTIALS = 'C:\lokasi\firebase-service-account.json'
+     ```
+   - Deploy aturan dan indeks Firestore dari root proyek:
+     ```powershell
+     npx.cmd firebase-tools deploy --only "firestore:rules,firestore:indexes" --project ID_PROYEK_FIREBASE
+     ```
+
+2. **Atur konfigurasi backend lokal**:
+   - Salin `functions/.env.local.example` menjadi `functions/.env.local`.
+   - Isi nilai yang diperlukan:
+     - `FIREBASE_PROJECT_ID`: ID proyek Firebase Anda.
+     - `EPUSTAKA_PORT`: `8787` (bawaan).
+     - `APIQRIS_MODE`: `sandbox` (untuk pengujian) atau `live`.
+     - `ENABLE_APIQRIS_CHECKOUT`: `true`.
+     - `APIQRIS_API_KEY` dan `APIQRIS_WEBHOOK_SECRET`: kunci dari dashboard APIQris (kosongkan jika hanya ingin menguji pembaca privat/laporan tanpa checkout QRIS).
+   - Pasang dependensi dan jalankan server lokal (Terminal 1):
+     ```powershell
+     cd functions
+     npm ci
+     npm run start:local
+     ```
+   - Pastikan server merespons dengan mengecek `http://127.0.0.1:8787/health` (harus mengembalikan `{"ok":true}`).
+
+3. **Aktifkan HTTPS Tunnel agar bisa diakses dari HP Android** (Terminal 2):
+   ```powershell
+   npx.cmd wrangler tunnel quick-start http://127.0.0.1:8787
+   ```
+   Salin URL HTTPS yang muncul (format `https://xxxx.trycloudflare.com`), lalu biarkan kedua terminal tetap terbuka selama pengujian.
+
+4. **Hubungkan aplikasi Android ke URL Backend**:
+   - Buka file `local.properties` di root proyek, lalu tambahkan baris berikut:
+     ```properties
+     epustakaApiUrl=https://NAMA-TUNNEL-ANDA.trycloudflare.com
+     ```
+   - *(Jika menguji callback QRIS di APIQris)* Masukkan `https://NAMA-TUNNEL-ANDA.trycloudflare.com/webhook/apiqris` di pengaturan callback toko APIQris.
+   - Jalankan ulang (**Run**) aplikasi dari Android Studio, atau build lewat Gradle:
+     ```powershell
+     .\gradlew.bat installDebug
+     ```
+
+5. **Memberi Hak Akses Admin pada Akun Firebase**:
+   Buat akun biasa lewat halaman Register di aplikasi, salin **UID**-nya dari menu Authentication di Firebase Console, lalu jalankan:
+   ```powershell
+   node functions/scripts/configure-access.js ID_PROYEK_FIREBASE grant-admin UID_ADMIN
+   ```
+   Setelah berhasil, logout lalu login kembali menggunakan akun tersebut di aplikasi agar token admin aktif.
+
+6. **Mengunggah PDF Buku**:
+   - Di Mode Lengkap, admin dapat langsung memilih file PDF dari halaman **Tambah/Edit Buku** di aplikasi Android; server lokal akan merender halaman secara otomatis ke penyimpanan privat (`functions/.private-media/`) menggunakan `pymupdf`.
+   - Alternatif lewat CLI PC (setelah metadata buku dibuat di panel admin):
+     ```powershell
+     node --env-file=functions/.env.local functions/scripts/publish-book.js ID_PROYEK_FIREBASE --local ID_BUKU "C:\lokasi\buku.pdf"
+     ```
+
+> **Catatan Deploy Cloud (Firebase Blaze)**: Jika ingin menjalankan backend sepenuhnya di cloud tanpa PC lokal, salin `functions/.env.example` ke `functions/.env`, simpan secret dengan `firebase functions:secrets:set`, lalu deploy dengan `firebase deploy --only functions:epustakaApiQris,functions:reconcileApiQris,firestore,storage --project ID_PROYEK_FIREBASE`.
+
+---
+
+## Menjalankan Unit Test
+
+Proyek ini menyediakan unit test untuk bagian Android maupun backend:
+
+- **Unit Test Android** (di root proyek):
+  ```powershell
+  .\gradlew.bat testDebugUnitTest
+  ```
+- **Unit Test Backend** (di dalam folder `functions/`):
+  ```powershell
+  cd functions
+  npm test
+  ```
 
 ---
 
 ## Struktur Koleksi Cloud Firestore
 
-Aplikasi menggunakan 7 koleksi utama pada Cloud Firestore (didefinisikan di `Constants.kt`):
-- `users` — Profil pengguna, role (`member` / `admin`), foto profil, dan *reading streak*.
-- `books` — Data buku, stok reguler, stok Sesi Kilat, URL sampul, URL PDF, dan rata-rata rating.
-- `categories` — Daftar kategori buku.
-- `loans` — Catatan peminjaman aktif maupun riwayat (`pinjam` 7 hari / `kilat` 2 jam), progres halaman, dan status (`aktif`, `dikembalikan`, `buku_dihapus`, dll).
-- `queue` — Daftar antrean peminjaman saat stok buku habis.
-- `favorites` — Daftar buku favorit tiap pengguna.
-- `reviews` — Ulasan dan rating buku dari peminjam.
+| Koleksi | Fungsi |
+|---|---|
+| `users` | Profil pengguna, peran (`member`/`admin`), foto profil, dan statistik baca |
+| `books` | Katalog buku, stok reguler, stok Sesi Kilat, sampul, dan rating rata-rata |
+| `categories` | Daftar kategori buku |
+| `loans` | Catatan peminjaman aktif dan riwayat (`pinjam` 7 hari / `kilat` 2 jam) |
+| `queue` | Antrean peminjaman saat stok buku habis |
+| `favorites` | Daftar buku favorit masing-masing pengguna |
+| `reviews` | Ulasan dan rating buku dari peminjam |
+| `bookMedia`, `paymentOrders`, `paymentSettings`, `plusPromos` | Metadata halaman buku privat, transaksi QRIS, pengaturan harga, dan status promo E-Pustaka Plus (dikelola backend) |
 
 ---
 
-## Akun Admin
+## Keamanan & File yang Dikecualikan dari Repositori
 
-Masukkan email dan kata sandi akun Firebase di form **Login** yang sama. Akun dengan izin admin membuka Dashboard Admin setelah masuk.
-
----
-
-## Panduan Setup Database (Firebase)
-
-Bagian ini untuk menjalankan demo lama. Untuk checkout QRIS, laporan langganan, dan pembaca privat, ikuti [setup E-Pustaka Plus](#e-pustaka-plus-dan-laporan-admin) dengan aturan Firestore di repositori.
-
-Demi keamanan, file `google-services.json` **tidak disertakan** di repositori ini (diabaikan melalui `.gitignore`). Gunakan salah satu cara berikut untuk menjalankan project:
-
-### Cara 1: Menggunakan Database yang Sama (Kolaborator)
-1. Minta file `google-services.json` dari pemilik repositori.
-2. Letakkan file tersebut di dalam folder `app/`:
-   ```text
-   perpustakaan2/app/google-services.json
-   ```
-3. Buka project di Android Studio, lakukan **Sync Project with Gradle Files**, lalu jalankan aplikasi.
-
-### Cara 2: Membuat Project Firebase Sendiri
-1. Buka [Firebase Console](https://console.firebase.google.com/) dan buat project baru.
-2. Tambahkan aplikasi Android dengan **Package Name**: `com.example.perpustakaan2`.
-3. Unduh `google-services.json` lalu simpan ke `app/google-services.json` (dapat mengacu pada format di `app/google-services.json.example`).
-4. Aktifkan layanan berikut di Firebase Console:
-   - **Authentication**: *Sign-in method* $\rightarrow$ Aktifkan provider **Email/Password**.
-   - **Cloud Firestore**: Buat database, lalu pada tab **Rules** atur akses:
-     ```javascript
-     rules_version = '2';
-     service cloud.firestore {
-       match /databases/{database}/documents {
-         match /{document=**} {
-           allow read, write: if request.auth != null;
-         }
-       }
-     }
-     ```
-5. Lakukan **Gradle Sync** di Android Studio dan jalankan aplikasi.
+Demi keamanan kredensial, file berikut sengaja diabaikan melalui `.gitignore` dan **tidak diunggah ke GitHub**:
+- `app/google-services.json` — konfigurasi proyek Firebase.
+- `local.properties` — path SDK lokal dan URL backend `epustakaApiUrl`.
+- `functions/.env.local` & `functions/.secret.local` — API key dan webhook secret pembayaran.
+- `*service-account*.json`, `*firebase-adminsdk*.json`, `*.pem`, `*.key` — kunci privat layanan.
+- `functions/.private-media/` — berkas PDF dan halaman gambar privat milik buku.
 
 ---
 
-## Cara Menjalankan Aplikasi
+## Catatan Pengujian Durasi Pinjam (Untuk Demo)
 
-1. Clone repositori:
-   ```bash
-   git clone https://github.com/jackalwyssad/E-Pustaka.git
-   ```
-2. Pasang file `app/google-services.json`.
-3. Buka folder project di **Android Studio**.
-4. Tunggu proses **Gradle Sync** selesai, lalu klik **Run** pada Emulator atau perangkat Android fisik (Android 7.0 / API 24 ke atas).
-
-### Catatan Pengujian Durasi Pinjam (Untuk Demo / Presentasi)
-Jika ingin menguji pengembalian otomatis dalam hitungan menit saat demo, Anda dapat mengubah sementara perhitungan `dueDate` pada `LoanRepository.kt`:
-- Pinjaman reguler (baris 59) dan Sesi Kilat (baris 133) menggunakan satuan **milidetik**, misalnya `now + (5 * 60_000L)` untuk durasi 5 menit.
-
-## E-Pustaka Plus dan Laporan Admin
-
-Di **Laporan Admin → Ekspor Excel**, pilih laporan perpustakaan, langganan, atau keduanya. Isi bulan dan tahun awal serta akhir. Kedua bulan batas ikut dihitung dan setiap laporan punya lembar sendiri di file `.xlsx`. Jika laporan melebihi kapasitas data dalam satu permintaan, ekspor per rentang yang lebih pendek.
-
-E-Pustaka Plus memberi akses baca di aplikasi selama 30 hari dengan Rp90.000. Backend mengonfirmasi pembayaran, menghitung masa aktif, dan memasukkan transaksi ke laporan. Panel admin menampilkan dan mengekspor laporan.
-
-### Setup proyek pengujian
-
-1. Gunakan proyek Firebase pengujian dengan Auth, Firestore, dan bucket privat. Build yang memakai aturan di repositori memerlukan aplikasi yang dikonfigurasi dengan endpoint backend. Firebase Functions, Scheduler, dan Storage dapat memerlukan billing yang terpisah dari biaya QRIS.
-2. Dari folder `functions`, jalankan `npm ci` dan `npm test` dengan Node 22. Salin `functions/.env.example` ke `functions/.env`, isi `PRIVATE_BOOK_BUCKET`, dan aktifkan `ENABLE_QRIS_SANDBOX=true` untuk simulator. Simpan Server Key **Midtrans Sandbox** dengan `firebase functions:secrets:set MIDTRANS_SANDBOX_SERVER_KEY --project PROJECT_ID`. Kunci disimpan di backend.
-3. Deploy aturan dan backend ke proyek pengujian dengan `firebase deploy --only functions:epustaka,functions:reconcileQris,firestore,storage --project PROJECT_ID`. Gunakan URL HTTPS fungsi `epustaka` untuk aplikasi dan tambahkan `/webhook/midtrans` ke URL yang didaftarkan di Midtrans Sandbox. Pastikan akun layanan fungsi dapat membaca bucket privat.
-4. Gunakan akun Firebase Authentication yang valid untuk admin. Dengan kredensial admin proyek, jalankan `node functions/scripts/configure-access.js PROJECT_ID grant-admin UID`, lalu masuk kembali untuk memperbarui token. Build dengan `./gradlew.bat assembleDebug -PepustakaApiUrl=URL_HTTPS_FUNGSI`.
-5. Jalankan satu pembayaran simulasi, cek statusnya di Profil → E-Pustaka Plus, lalu cek **Dashboard Admin → Laporan → Langganan & Bayar**. Fungsi `epustaka` memakai Midtrans Sandbox.
-
-### Hubungkan APIQris dengan GoPay Merchant
-
-1. Di APIQris, pastikan QRIS toko terhubung dan HP pendamping menerima notifikasi GoPay Merchant. Gunakan kunci uji `AQ_TEST_` untuk simulasi. Jika Firebase CLI belum terpasang, gunakan `npx.cmd firebase-tools login` di Windows. Simpan API Key dan nilai **Private Key** untuk callback di Firebase Secret Manager. Masukkan nilainya saat diminta.
-
-   ```powershell
-   npx.cmd firebase-tools functions:secrets:set APIQRIS_API_KEY --project PROJECT_ID
-   npx.cmd firebase-tools functions:secrets:set APIQRIS_WEBHOOK_SECRET --project PROJECT_ID
-   ```
-
-2. Di `functions/.env`, gunakan `APIQRIS_MODE=sandbox` dan `ENABLE_APIQRIS_CHECKOUT=true` untuk proyek pengujian. Isi `PRIVATE_BOOK_BUCKET` untuk pembaca privat. Jika toko memiliki beberapa QRIS, isi `APIQRIS_QRIS_ACCOUNT_ID` dengan ID akun QRIS dari endpoint `/v1/qris-accounts`.
-3. Deploy dengan `npx.cmd firebase-tools deploy --only functions:epustakaApiQris,functions:reconcileApiQris,firestore,storage --project PROJECT_ID`. Ambil URL fungsi HTTPS `epustakaApiQris` dari hasil deploy. Di **Pengaturan toko** APIQris, simpan URL itu dengan akhiran `/webhook/apiqris`, lalu gunakan **Uji callback**.
-4. Build Android dengan `./gradlew.bat assembleDebug -PepustakaApiUrl=URL_HTTPS_FUNGSI`. Buat tagihan dari E-Pustaka, simulasikan pembayaran APIQris dalam mode uji, lalu lihat masa Plus dan Laporan Admin. Callback hanya memicu pengecekan. Pemberian akses memakai status resmi tagihan dari APIQris.
-5. Untuk pilot uang sungguhan, pakai proyek produksi terpisah, `APIQRIS_MODE=live`, kunci `AQ_LIVE_`, dan kunci callback toko produksi. Checkout bawaan nonaktif sampai `ENABLE_APIQRIS_CHECKOUT=true` ditetapkan. Pastikan biaya GoPay Merchant dan dana masuk melalui uji pilot sebelum membuka checkout. APIQris mendapat status melalui notifikasi HP merchant.
-
-Di dashboard admin, buka **Atur Harga Langganan** untuk menyimpan harga dasar dalam rupiah. Perubahan berlaku langsung untuk tagihan baru dan pop-up pertama akun yang memenuhi syarat. Tagihan yang sudah dibuat memakai nominal yang tercatat saat tagihan dibuat. Harga admin disimpan terpisah untuk mode live dan sandbox. Saat admin belum pernah menyimpan harga, server memakai `APIQRIS_PLUS_PRICE` atau harga bawaan Rp90.000.
-
-Admin bisa mengganti sandi dari **Dashboard Admin → Ganti Kata Sandi** dengan memasukkan sandi sekarang dan sandi baru dua kali.
-
-Android menampilkan **Total bayar** sesuai QRIS. Mode produksi menerima nominal tepat secara bawaan. Jika pemilik menyetujui pemakaian kode unik, atur mode **kurang** di dashboard APIQris dan tentukan toleransi melalui `APIQRIS_MAX_PRICE_DIFFERENCE`, misalnya `99` untuk pengurangan maksimal Rp99. Integrasi produksi menerima penyesuaian ke bawah dalam toleransi itu dan mencatat nominal aslinya serta total aktual. Laporan menampilkan biaya, refund, dan pencairan sebagai **Belum tersedia** jika APIQris belum menyediakan data tersebut. [Dokumentasi APIQris](https://apiqris.com/dokumentasi)
-
-Untuk uji live dengan kode unik tambahan, pilih **Ditambah ke harga** pada QRIS toko, setel `APIQRIS_UNIQUE_MODE=add`, lalu tentukan tambahan maksimum melalui `APIQRIS_MAX_PRICE_DIFFERENCE`. Contohnya `APIQRIS_PLUS_PRICE=1000` dan `APIQRIS_MAX_PRICE_DIFFERENCE=999` membatasi total bayar hingga Rp1.999.
-
-### Demo APIQris di Firebase Spark tanpa Blaze
-
-Jalankan backend di PC dengan Node.js. Firebase Authentication dan Cloud Firestore tetap memakai proyek yang sama dengan konfigurasi APK. APIQris dan Android terhubung ke PC melalui URL HTTPS sementara. URL Quick Tunnel bisa berubah ketika tunnel dinyalakan kembali. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
-
-1. Dari proyek pengujian Firebase, buka **Project settings → Service accounts → Generate new private key**. Simpan JSON di luar repositori. Di PowerShell, isi variabel `GOOGLE_APPLICATION_CREDENTIALS` dengan lokasi file. Gunakan proyek pengujian yang memiliki katalog contoh dan aturan Firestore di repositori. [Firebase Admin SDK](https://firebase.google.com/docs/admin/setup#initialize_the_sdk_in_non-google_environments)
-
-   ```powershell
-   $env:GOOGLE_APPLICATION_CREDENTIALS = 'C:\lokasi\firebase-service-account.json'
-   npx.cmd firebase-tools deploy --only 'firestore:rules,firestore:indexes' --project ID_PROYEK_UJI
-   ```
-
-2. Salin `functions/.env.local.example` ke `functions/.env.local`. Isi ID proyek, `APIQRIS_API_KEY` dengan kunci uji `AQ_TEST_…`, dan `APIQRIS_WEBHOOK_SECRET` dengan Private Key callback untuk mode uji. Isi `ENABLE_APIQRIS_CHECKOUT=true` dan pertahankan `APIQRIS_MODE=sandbox`. File `.env.local` diabaikan Git.
-
-   ```powershell
-   npm.cmd --prefix functions ci
-   npm.cmd --prefix functions run start:local
-   ```
-
-3. Buka PowerShell kedua. Pastikan `http://127.0.0.1:8787/health` merespons, lalu jalankan Quick Tunnel. Biarkan kedua terminal tetap terbuka.
-
-   ```powershell
-   Invoke-RestMethod http://127.0.0.1:8787/health
-   npx.cmd wrangler tunnel quick-start http://127.0.0.1:8787
-   ```
-
-4. Di **Pengaturan toko** APIQris, isi callback dengan URL HTTPS tunnel yang ditambah `/webhook/apiqris`, lalu tekan **Uji callback**. Untuk tombol **Run** di Android Studio, simpan URL dasar tunnel di `local.properties` sebagai `epustakaApiUrl=https://NAMA-TUNNEL.trycloudflare.com`. Gradle juga menerima nilai pengganti lewat opsi `-PepustakaApiUrl`. Saat URL tunnel berubah, perbarui `local.properties` dan alamat callback APIQris. Uji koneksi ini memeriksa tanda tangan callback dan bisa dilakukan sebelum API key sandbox tersedia. [Pengujian APIQris](https://apiqris.com/dokumentasi) · [Wrangler Quick Tunnel](https://developers.cloudflare.com/workers/wrangler/commands/tunnel/)
-5. Untuk mencoba baca penuh tanpa Firebase Storage, terbitkan PDF contoh ke penyimpanan privat PC dengan perintah berikut. Buat metadata buku di katalog uji terlebih dahulu. Aplikasi akan menerima gambar halaman melalui backend lokal.
-
-   ```powershell
-   node --env-file=functions/.env.local functions/scripts/publish-book.js ID_PROYEK_UJI --local ID_BUKU 'C:\lokasi\contoh.pdf'
-   ```
-
-### Terbitkan PDF privat
-
-Simpan metadata buku di panel admin. Untuk setiap file PDF yang berhak didistribusikan, siapkan Python dengan `pymupdf`, Node 22, dan Application Default Credentials yang berwenang. Jalankan `node functions/scripts/publish-book.js PROJECT_ID BUCKET_PRIVAT ID_BUKU PATH_PDF`. Skrip membuat gambar untuk setiap halaman dan menyimpan file asli di bucket privat. Aplikasi pembaca hanya menerima gambar halaman yang diotorisasi.
-
-Untuk katalog lama, inventarisasi PDF terlebih dahulu dan uji migrasi di proyek pengujian. Skrip membersihkan URL lama dari buku dan pinjaman. Cabut tautan publik pada penyedia penyimpanan lama saat beralih ke versi privat. Tinjau pinjaman aktif lama dan gunakan `node functions/scripts/configure-access.js PROJECT_ID trust-existing-loan LOAN_ID` hanya untuk pinjaman yang sah. Rotasikan kredensial demo sebelum merilis build yang ditautkan ke proyek ini.
-
-Build debug tanpa endpoint mempertahankan alur demo lama dan bisa membaca laporan perpustakaan dari Firestore yang sekarang. Gunakan endpoint pengujian untuk menguji pembayaran, aturan akses, dan pembaca privat. Rincian ada di [rencana](tasks/plan.md) dan [checklist](tasks/todo.md).
+Secara bawaan, durasi pinjaman diatur di `app/src/main/java/com/example/perpustakaan2/util/Constants.kt` (`MASA_PINJAM_HARI = 7` hari dan `MASA_SESI_KILAT_JAM = 2` jam) serta dihitung di `LoanRepository.kt`. Untuk keperluan demo pengembalian otomatis saat presentasi, perhitungan `dueDate` pada `LoanRepository.kt` dapat diubah sementara ke satuan menit (misalnya `now + (5 * 60_000L)` untuk 5 menit).

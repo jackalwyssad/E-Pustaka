@@ -60,11 +60,13 @@ perpustakaan2/
 │       │   └── res/                      # Layout XML, drawable, warna, dan tema Material 3
 │       └── test/                         # Unit test Android (PaymentQrTest, ReportWorkbookTest)
 ├── functions/                            # Backend Node.js (API QRIS, laporan, pembaca & upload PDF privat)
-│   ├── local-server.js                   # Server lokal untuk dijalankan di PC tanpa Firebase Blaze
+│   ├── Dockerfile                        # Image Node 22 + Python PyMuPDF siap deploy ke Render.com
+│   ├── local-server.js                   # Server HTTP (mendukung PC lokal & Render.com + Backblaze B2)
 │   ├── index.js                          # Entry point Firebase Cloud Functions
-│   ├── http-api.js, apiqris.js, payments.js, library.js, reader.js, reports.js, publish.js, media.js
-│   ├── scripts/                          # Skrip bantu admin (grant-admin, publish-book, render-book.py)
+│   ├── http-api.js, apiqris.js, payments.js, library.js, reader.js, reports.js, publish.js, media.js, firebase-env.js
+│   ├── scripts/                          # Skrip bantu admin (grant-admin, publish-book, sync-local-to-s3, render-book.py)
 │   └── test/                             # Unit & integration test backend
+├── render.yaml                           # Blueprint deploy gratis ke Render.com
 ├── firebase.json                         # Konfigurasi proyek & emulator Firebase
 ├── firestore.rules                       # Aturan keamanan Cloud Firestore
 ├── firestore.indexes.json                # Indeks query Cloud Firestore
@@ -181,7 +183,35 @@ Mode ini menjalankan server backend di PC lokal lalu menghubungkannya ke aplikas
      node --env-file=functions/.env.local functions/scripts/publish-book.js ID_PROYEK_FIREBASE --local ID_BUKU "C:\lokasi\buku.pdf"
      ```
 
-> **Catatan Deploy Cloud (Firebase Blaze)**: Jika ingin menjalankan backend sepenuhnya di cloud tanpa PC lokal, salin `functions/.env.example` ke `functions/.env`, simpan secret dengan `firebase functions:secrets:set`, lalu deploy dengan `firebase deploy --only functions:epustakaApiQris,functions:reconcileApiQris,firestore,storage --project ID_PROYEK_FIREBASE`.
+### Opsi 3: Deploy Gratis 24/7 (Render.com + Backblaze B2 10 GB)
+
+Agar server selalu menyala dengan URL HTTPS permanen tanpa kartu kredit dan file PDF tidak hilang saat server restart:
+
+1. **Buat penyimpanan privat 10 GB gratis di Backblaze B2**:
+   - Daftar gratis di [Backblaze B2](https://www.backblaze.com/cloud-storage) (tanpa kartu kredit).
+   - Buat bucket baru dengan visibilitas **Private** (misal: `epustaka-books`). Catat **Endpoint** bucket (misal `s3.us-west-004.backblazeb2.com`).
+   - Buka **Application Keys → Add a New Application Key**, batasi hanya ke bucket tersebut dengan akses **Read and Write**. Simpan nilai `keyID` dan `applicationKey`.
+
+2. **Deploy backend ke Render.com**:
+   - Daftar/login di [Render.com](https://render.com/) menggunakan akun GitHub, lalu pilih **New → Blueprint** (memakai `render.yaml`) atau **New → Web Service** (pilih repo ini, **Root Directory**: `functions`, **Runtime**: `Docker`, **Plan**: `Free`).
+   - Isi **Environment Variables** di dashboard Render:
+     - `FIREBASE_PROJECT_ID` dan `FIREBASE_SERVICE_ACCOUNT_JSON` (isi teks JSON service account Firebase atau versi Base64-nya).
+     - `APIQRIS_MODE` (`live` atau `sandbox`), `ENABLE_APIQRIS_CHECKOUT` (`true`), `APIQRIS_API_KEY`, `APIQRIS_WEBHOOK_SECRET`, serta `APIQRIS_PLUS_PRICE` / `APIQRIS_MAX_PRICE_DIFFERENCE` / `APIQRIS_UNIQUE_MODE` sesuai pengaturan toko.
+     - `S3_ENDPOINT` (`https://s3.<region>.backblazeb2.com`), `S3_BUCKET` (nama bucket), `S3_ACCESS_KEY_ID` (`keyID`), `S3_SECRET_ACCESS_KEY` (`applicationKey`). `S3_REGION` opsional (otomatis terdeteksi dari endpoint Backblaze B2).
+   - Setelah deploy selesai, uji `https://<nama-service>.onrender.com/health` — pastikan menghasilkan `{"ok":true}`.
+
+3. **Jaga server tetap aktif 24/7**:
+   - Buat akun gratis di [cron-job.org](https://cron-job.org/), tambahkan jadwal setiap **10 menit** untuk mengakses `https://<nama-service>.onrender.com/health`.
+
+4. **Hubungkan APK Android & APIQris**:
+   - Isi `epustakaApiUrl=https://<nama-service>.onrender.com` pada `local.properties`, lalu build ulang APK (`.\gradlew.bat installDebug`).
+   - Perbarui URL callback APIQris menjadi `https://<nama-service>.onrender.com/webhook/apiqris`.
+   - *(Opsional — migrasi buku lokal)* Jika sebelumnya sudah ada buku di `functions/.private-media/`, masukkan variabel `S3_*` ke `functions/.env.local` lalu jalankan:
+     ```powershell
+     npm --prefix functions run sync:s3
+     ```
+
+> **Catatan Deploy Cloud (Firebase Blaze)**: Jika ingin menjalankan backend sepenuhnya di Firebase Cloud Functions, salin `functions/.env.example` ke `functions/.env`, simpan secret dengan `firebase functions:secrets:set`, lalu deploy dengan `firebase deploy --only functions:epustakaApiQris,functions:reconcileApiQris,firestore,storage --project ID_PROYEK_FIREBASE`.
 
 ---
 

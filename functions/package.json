@@ -8,7 +8,9 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "start:local": "node --env-file=.env.local local-server.js"
+    "start": "node local-server.js",
+    "start:local": "node --env-file=.env.local local-server.js",
+    "sync:s3": "node --env-file=.env.local scripts/sync-local-to-s3.js"
   },
   "dependencies": {
     "express": "^5.3.0",

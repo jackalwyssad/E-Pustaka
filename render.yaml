@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: epustaka-backend
+    runtime: docker
+    rootDir: functions
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: APIQRIS_MODE
+        sync: false
+      - key: ENABLE_APIQRIS_CHECKOUT
+        value: "true"
+      - key: APIQRIS_PLUS_PRICE
+        value: "90000"
+      - key: APIQRIS_MAX_PRICE_DIFFERENCE
+        sync: false
+      - key: APIQRIS_UNIQUE_MODE
+        sync: false
+      - key: APIQRIS_CALLBACK_URL
+        sync: false
+      - key: APIQRIS_API_KEY
+        sync: false
+      - key: APIQRIS_WEBHOOK_SECRET
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false

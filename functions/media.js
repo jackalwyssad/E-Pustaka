@@ -1,7 +1,13 @@
+import { createHash, createHmac } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, realpath, stat } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+
+const PAGE_READ_KEY = /^books\/[\w-]{1,120}\/[\w-]{1,100}\/[1-9][0-9]{0,5}\.jpg$/;
+const PAGE_WRITE_KEY = /^books\/[\w-]{1,120}\/[\w-]{1,100}\/(?:original\.pdf|[1-9][0-9]{0,5}\.jpg)$/;
+const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
 export function localMediaDirectory() {
   return process.env.LOCAL_BOOK_MEDIA_DIR
@@ -12,7 +18,7 @@ export function localMediaDirectory() {
 export function localPages(directory) {
   const root = resolve(directory);
   return async key => {
-    if (!/^books\/[\w-]{1,120}\/[\w-]{1,100}\/[1-9][0-9]{0,5}\.jpg$/.test(key)) return null;
+    if (!PAGE_READ_KEY.test(key)) return null;
     try {
       const base = await realpath(root);
       const file = await realpath(resolve(base, key));
@@ -40,7 +46,7 @@ export function cloudPages(storage) {
 export function localPageSaver(directory) {
   const root = resolve(directory);
   return async (key, sourcePath) => {
-    if (!/^books\/[\w-]{1,120}\/[\w-]{1,100}\/(?:original\.pdf|[1-9][0-9]{0,5}\.jpg)$/.test(key)) {
+    if (!PAGE_WRITE_KEY.test(key)) {
       throw Object.assign(new Error('Lokasi media tidak valid.'), { status: 400 });
     }
     const target = resolve(root, key);
@@ -61,5 +67,168 @@ export function cloudPageSaver(storage) {
       destination: key,
       metadata: { contentType, cacheControl: 'private, no-store' }
     });
+  };
+}
+
+export function s3ConfigFromEnv(env = process.env) {
+  const rawEndpoint = (env.S3_ENDPOINT || '').trim();
+  const bucket = (env.S3_BUCKET || '').trim();
+  const accessKeyId = (env.S3_ACCESS_KEY_ID || '').trim();
+  const secretAccessKey = (env.S3_SECRET_ACCESS_KEY || '').trim();
+  const explicitRegion = (env.S3_REGION || '').trim();
+
+  if (!rawEndpoint && !bucket && !accessKeyId && !secretAccessKey) return null;
+  if (!rawEndpoint || !bucket || !accessKeyId || !secretAccessKey) {
+    throw new Error(
+      'Konfigurasi S3 tidak lengkap. Isi S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, dan S3_SECRET_ACCESS_KEY.'
+    );
+  }
+
+  const normalized = /^https?:\/\//i.test(rawEndpoint) ? rawEndpoint : `https://${rawEndpoint}`;
+  const parsed = new URL(normalized.replace(/\/+$/, ''));
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('S3_ENDPOINT harus berupa URL HTTP/HTTPS yang valid.');
+  }
+  const region = explicitRegion || inferS3Region(parsed.hostname);
+  return {
+    endpoint: parsed.origin,
+    region,
+    bucket,
+    accessKeyId,
+    secretAccessKey
+  };
+}
+
+function inferS3Region(hostname) {
+  const b2 = /^s3\.([a-z0-9-]+)\.backblazeb2\.com$/i.exec(hostname);
+  if (b2) return b2[1].toLowerCase();
+  if (/\.r2\.cloudflarestorage\.com$/i.test(hostname)) return 'auto';
+  return 'us-east-1';
+}
+
+function encodeRfc3986(value) {
+  return encodeURIComponent(value).replace(/[!'()*]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
+}
+
+function sha256Hex(data) {
+  return createHash('sha256').update(data).digest('hex');
+}
+
+function hmac(key, value) {
+  return createHmac('sha256', key).update(value).digest();
+}
+
+export function signS3Request({
+  method,
+  endpoint,
+  region,
+  bucket,
+  key,
+  accessKeyId,
+  secretAccessKey,
+  body,
+  contentType,
+  cacheControl,
+  now = new Date()
+}) {
+  const base = new URL(endpoint);
+  const encodedPath = '/' + [bucket, ...key.split('/')].map(encodeRfc3986).join('/');
+  const url = `${base.origin}${encodedPath}`;
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const payloadHash = body && body.length > 0 ? sha256Hex(body) : EMPTY_SHA256;
+
+  const canonicalHeaders =
+    `host:${base.host}\n` +
+    `x-amz-content-sha256:${payloadHash}\n` +
+    `x-amz-date:${amzDate}\n`;
+  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+  const canonicalRequest = [
+    method,
+    encodedPath,
+    '',
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash
+  ].join('\n');
+
+  const scope = `${dateStamp}/${region}/s3/aws4_request`;
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    scope,
+    sha256Hex(canonicalRequest)
+  ].join('\n');
+
+  const kDate = hmac('AWS4' + secretAccessKey, dateStamp);
+  const kRegion = hmac(kDate, region);
+  const kService = hmac(kRegion, 's3');
+  const kSigning = hmac(kService, 'aws4_request');
+  const signature = createHmac('sha256', kSigning).update(stringToSign).digest('hex');
+
+  const headers = {
+    'x-amz-content-sha256': payloadHash,
+    'x-amz-date': amzDate,
+    Authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`
+  };
+  if (contentType) headers['Content-Type'] = contentType;
+  if (cacheControl) headers['Cache-Control'] = cacheControl;
+
+  return { url, headers };
+}
+
+export function s3Pages(config, request = fetch) {
+  return async key => {
+    if (!PAGE_READ_KEY.test(key)) return null;
+    const { url, headers } = signS3Request({ ...config, method: 'GET', key });
+    const response = await request(url, {
+      method: 'GET',
+      headers,
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000)
+    });
+    if (response.status === 404) {
+      await response.body?.cancel?.().catch(() => {});
+      return null;
+    }
+    if (!response.ok) {
+      await response.body?.cancel?.().catch(() => {});
+      throw Object.assign(new Error(`Gagal mengambil halaman dari penyimpanan privat (${response.status}).`), {
+        status: 503
+      });
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return () => Readable.from([bytes]);
+  };
+}
+
+export function s3PageSaver(config, request = fetch) {
+  return async (key, sourcePath, contentType) => {
+    if (!PAGE_WRITE_KEY.test(key)) {
+      throw Object.assign(new Error('Lokasi media tidak valid.'), { status: 400 });
+    }
+    const body = await readFile(sourcePath);
+    const { url, headers } = signS3Request({
+      ...config,
+      method: 'PUT',
+      key,
+      body,
+      contentType: contentType || 'application/octet-stream',
+      cacheControl: 'private, no-store'
+    });
+    const response = await request(url, {
+      method: 'PUT',
+      headers,
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(60_000)
+    });
+    if (!response.ok) {
+      const detail = (await response.text().catch(() => '')).slice(0, 200);
+      throw Object.assign(
+        new Error(`Gagal menyimpan media ke penyimpanan privat (${response.status}): ${detail}`.trim()),
+        { status: 503 }
+      );
+    }
   };
 }

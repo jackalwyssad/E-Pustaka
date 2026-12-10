@@ -1,6 +1,7 @@
 package com.example.perpustakaan2.ui
 
 import android.Manifest
+import android.content.ComponentCallbacks2
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,7 +34,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
@@ -223,6 +223,13 @@ class MainActivity : AppCompatActivity() {
         promoDialog = null
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            promoCheckedFor = null
+        }
+    }
+
     private fun canShowPlusPromo(uid: String): Boolean =
         lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !isFinishing && hasWindowFocus() &&
             authRepository.currentUser?.uid == uid && binding.bottomNavigation.selectedItemId == R.id.nav_home
@@ -230,7 +237,7 @@ class MainActivity : AppCompatActivity() {
     private fun showPlusPromo() {
         val uid = authRepository.currentUser?.uid ?: return
         if (!EpustakaApi.configured || promoCheckedFor == uid || promoJob?.isActive == true ||
-            !canShowPlusPromo(uid)
+            promoDialog?.isShowing == true || !canShowPlusPromo(uid)
         ) return
         promoJob = lifecycleScope.launch {
             try {
@@ -239,13 +246,17 @@ class MainActivity : AppCompatActivity() {
                     return@launch
                 }
                 val api = EpustakaApi()
-                val result = api.get("/plus/promo")
+                val state = api.get("/plus")
                 if (!canShowPlusPromo(uid)) return@launch
-                if (!result.optBoolean("show")) {
+                val isAdmin = state.optBoolean("admin")
+                val checkoutEnabled = state.optBoolean("checkoutEnabled")
+                val isPlusActive = state.optLong("endsAt") > state.optLong("serverNow")
+                val priceValue = state.optLong("price")
+                if (isAdmin || !checkoutEnabled || isPlusActive || priceValue <= 0L) {
                     promoCheckedFor = uid
                     return@launch
                 }
-                val price = rupiah(result.getLong("price"))
+                val price = rupiah(priceValue)
                 val promoBinding = com.example.perpustakaan2.databinding.DialogPlusPromoBinding.inflate(layoutInflater)
                 promoBinding.tvPromoPrice.text = price
                 val dialog = MaterialAlertDialogBuilder(this@MainActivity)
@@ -261,7 +272,6 @@ class MainActivity : AppCompatActivity() {
                 dialog.show()
                 promoDialog = dialog
                 promoCheckedFor = uid
-                api.post("/plus/promo", JSONObject().put("displayed", true))
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {

@@ -270,7 +270,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun navigateToSearch() {
+    fun navigateToSearch(sortByPopular: Boolean = false) {
         binding.bottomNavigation.selectedItemId = R.id.nav_search
+        if (sortByPopular) {
+            searchFragment.selectPopularSort()
+        }
     }
 }

@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.perpustakaan2.adapter.ManageCategoryAdapter
@@ -22,6 +23,7 @@ class ManageCategoriesActivity : AppCompatActivity() {
     private lateinit var binding: ActivityManageCategoriesBinding
     private val categoryRepository = CategoryRepository()
     private lateinit var adapter: ManageCategoryAdapter
+    private var currentCategories: List<Category> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,6 +60,7 @@ class ManageCategoriesActivity : AppCompatActivity() {
     private fun observeCategories() {
         lifecycleScope.launch {
             categoryRepository.getCategoriesFlow().collectLatest { list ->
+                currentCategories = list
                 adapter.submitList(list)
                 binding.tvEmptyCategories.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
             }
@@ -73,35 +76,61 @@ class ManageCategoriesActivity : AppCompatActivity() {
             dialogBinding.etDialogCategoryName.setText(existing!!.namaKategori)
         }
 
-        AlertDialog.Builder(this)
-            .setView(dialogBinding.root)
-            .setPositiveButton("Simpan") { _, _ ->
-                val name = dialogBinding.etDialogCategoryName.text.toString().trim()
+        dialogBinding.etDialogCategoryName.doAfterTextChanged {
+            dialogBinding.tilDialogCategoryName.error = null
+        }
 
-                if (name.isEmpty()) {
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogBinding.root)
+            .setPositiveButton("Simpan", null)
+            .setNegativeButton("Batal", null)
+            .create()
+
+        dialog.setOnShowListener {
+            val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            saveButton.setOnClickListener {
+                val cleanName = CategoryRepository.cleanCategoryName(
+                    dialogBinding.etDialogCategoryName.text?.toString().orEmpty()
+                )
+
+                if (cleanName.isEmpty()) {
+                    dialogBinding.tilDialogCategoryName.error = "Nama kategori tidak boleh kosong"
                     Toast.makeText(this, "Nama kategori tidak boleh kosong", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
+                    return@setOnClickListener
                 }
 
+                if (CategoryRepository.isDuplicateName(cleanName, currentCategories, excludeId = existing?.id)) {
+                    val msg = "Kategori \"$cleanName\" sudah ada."
+                    dialogBinding.tilDialogCategoryName.error = msg
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
+                saveButton.isEnabled = false
                 lifecycleScope.launch {
                     val res = if (isEdit) {
-                        categoryRepository.updateCategory(existing!!.copy(namaKategori = name, iconEmoji = ""))
+                        categoryRepository.updateCategory(existing!!.copy(namaKategori = cleanName, iconEmoji = ""))
                     } else {
-                        categoryRepository.addCategory(Category(namaKategori = name, iconEmoji = ""))
+                        categoryRepository.addCategory(Category(namaKategori = cleanName, iconEmoji = ""))
                     }
 
                     res.fold(
                         onSuccess = {
+                            dialog.dismiss()
                             Toast.makeText(this@ManageCategoriesActivity, "Kategori disimpan", Toast.LENGTH_SHORT).show()
                         },
                         onFailure = { e ->
-                            Toast.makeText(this@ManageCategoriesActivity, Constants.translateError(e, "Kategori gagal disimpan. Coba lagi."), Toast.LENGTH_SHORT).show()
+                            saveButton.isEnabled = true
+                            val message = Constants.translateError(e, "Kategori gagal disimpan. Coba lagi.")
+                            dialogBinding.tilDialogCategoryName.error = message
+                            Toast.makeText(this@ManageCategoriesActivity, message, Toast.LENGTH_SHORT).show()
                         }
                     )
                 }
             }
-            .setNegativeButton("Batal", null)
-            .show()
+        }
+
+        dialog.show()
     }
 
     private fun showDeleteCategoryDialog(category: Category) {

@@ -41,6 +41,17 @@ class SearchFragment : Fragment() {
     private var searchQuery: String = ""
     private var selectedCategoryId: String? = null
     private var selectedSort: SortOption = SortOption.NEWEST
+    private var pendingPopularSort: Boolean = false
+
+    fun selectPopularSort() {
+        selectedSort = SortOption.POPULAR
+        if (_binding != null) {
+            binding.chipSortPopular.isChecked = true
+            filterBooks()
+        } else {
+            pendingPopularSort = true
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -55,6 +66,10 @@ class SearchFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         setupRecyclerViews()
         setupListeners()
+        if (pendingPopularSort) {
+            pendingPopularSort = false
+            binding.chipSortPopular.isChecked = true
+        }
         observeData()
     }
 

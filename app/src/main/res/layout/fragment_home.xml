@@ -8,6 +8,7 @@
     android:background="@color/background">
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/scrollHome"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:fillViewport="true">
@@ -208,10 +209,16 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/tvSeeAllCategories"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_alignParentEnd="true"
                     android:layout_centerVertical="true"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingStart="8dp"
+                    android:paddingVertical="6dp"
                     android:text="Lihat Semua >"
                     android:textColor="@color/primary"
                     android:textSize="13sp"
@@ -253,10 +260,16 @@
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvSeeAllPopular"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_alignParentEnd="true"
                         android:layout_centerVertical="true"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:paddingStart="8dp"
+                        android:paddingVertical="6dp"
                         android:text="Lihat Semua >"
                         android:textColor="@color/primary"
                         android:textSize="13sp"

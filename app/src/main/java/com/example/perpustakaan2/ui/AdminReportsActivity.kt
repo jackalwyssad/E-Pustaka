@@ -598,14 +598,18 @@ class AdminReportsActivity : AppCompatActivity() {
         val reportLabels = reportOptions.map { it.singleOrNull()?.label ?: "Kedua laporan" }
         val months = DateFormatSymbols(indonesia).months.take(12)
 
-        dialogBinding.spExcelReportType.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, reportLabels)
+        fun spinnerAdapter(items: List<String>) = ArrayAdapter(this, R.layout.item_spinner_selected, items).apply {
+            setDropDownViewResource(R.layout.item_spinner_dropdown)
+        }
+
+        dialogBinding.spExcelReportType.adapter = spinnerAdapter(reportLabels)
         dialogBinding.spExcelReportType.setSelection(types.indexOf(ReportType.entries[tab]).coerceAtLeast(0))
 
-        dialogBinding.spFromMonth.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, months)
+        dialogBinding.spFromMonth.adapter = spinnerAdapter(months)
         dialogBinding.spFromMonth.setSelection(start.get(Calendar.MONTH))
         dialogBinding.etFromYear.setText(start.get(Calendar.YEAR).toString())
 
-        dialogBinding.spToMonth.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, months)
+        dialogBinding.spToMonth.adapter = spinnerAdapter(months)
         dialogBinding.spToMonth.setSelection(end.get(Calendar.MONTH))
         dialogBinding.etToYear.setText(end.get(Calendar.YEAR).toString())
 

@@ -80,7 +80,9 @@
                 android:id="@+id/spExcelReportType"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:paddingHorizontal="8dp" />
+                android:backgroundTint="@color/text_primary"
+                android:paddingHorizontal="8dp"
+                android:popupBackground="@color/surface" />
         </com.google.android.material.card.MaterialCardView>
 
         <TextView
@@ -113,7 +115,9 @@
                     android:id="@+id/spFromMonth"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:paddingHorizontal="6dp" />
+                    android:backgroundTint="@color/text_primary"
+                    android:paddingHorizontal="6dp"
+                    android:popupBackground="@color/surface" />
             </com.google.android.material.card.MaterialCardView>
 
             <com.google.android.material.textfield.TextInputLayout
@@ -166,7 +170,9 @@
                     android:id="@+id/spToMonth"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:paddingHorizontal="6dp" />
+                    android:backgroundTint="@color/text_primary"
+                    android:paddingHorizontal="6dp"
+                    android:popupBackground="@color/surface" />
             </com.google.android.material.card.MaterialCardView>
 
             <com.google.android.material.textfield.TextInputLayout

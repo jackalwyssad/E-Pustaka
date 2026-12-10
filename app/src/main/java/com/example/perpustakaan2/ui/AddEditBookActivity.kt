@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import coil.imageLoader
 import coil.load
 import coil.request.ImageRequest
+import com.example.perpustakaan2.R
 import com.example.perpustakaan2.data.model.Book
 import com.example.perpustakaan2.data.model.Category
 import com.example.perpustakaan2.data.repository.BookRepository
@@ -186,7 +187,9 @@ class AddEditBookActivity : AppCompatActivity() {
                 names
             }
 
-            val adapter = ArrayAdapter(this@AddEditBookActivity, android.R.layout.simple_spinner_dropdown_item, displayNames)
+            val adapter = ArrayAdapter(this@AddEditBookActivity, R.layout.item_spinner_selected, displayNames).apply {
+                setDropDownViewResource(R.layout.item_spinner_dropdown)
+            }
             binding.spCategory.adapter = adapter
 
             if (!editingBookId.isNullOrBlank()) {

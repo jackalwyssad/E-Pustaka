@@ -365,7 +365,9 @@
                     android:id="@+id/spCategory"
                     android:layout_width="match_parent"
                     android:layout_height="52dp"
-                    android:paddingHorizontal="14dp" />
+                    android:backgroundTint="@color/text_primary"
+                    android:paddingHorizontal="10dp"
+                    android:popupBackground="@color/surface" />
             </com.google.android.material.card.MaterialCardView>
 
             <!-- Description TextArea -->

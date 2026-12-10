@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
@@ -100,7 +101,7 @@ class PlusActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        refresh(checkId = trackedPendingOrderId)
+        refresh(checkId = trackedPendingOrderId, manualCheck = trackedPendingOrderId != null)
     }
 
     override fun onStop() {
@@ -110,7 +111,7 @@ class PlusActivity : AppCompatActivity() {
         super.onStop()
     }
 
-    private fun refresh(createAtPrice: Long? = null, checkId: String? = null) {
+    private fun refresh(createAtPrice: Long? = null, checkId: String? = null, manualCheck: Boolean = false) {
         loadJob?.cancel()
         if (binding.layoutPlusBody.visibility != View.VISIBLE) {
             binding.layoutPlusLoading.visibility = View.VISIBLE
@@ -119,13 +120,17 @@ class PlusActivity : AppCompatActivity() {
         binding.btnStartQrisCheckout.isEnabled = false
         binding.btnCheckStatus.isEnabled = false
         binding.btnContinueQr.isEnabled = false
+        if (manualCheck) {
+            binding.btnCheckStatus.text = "Mengecek..."
+        }
 
         loadJob = lifecycleScope.launch {
             try {
                 if (createAtPrice != null) api.post("/plus/order", JSONObject().put("expectedPrice", createAtPrice))
                 if (checkId != null) {
                     if (trackedPendingOrderId == null) trackedPendingOrderId = checkId
-                    api.get("/plus/order/$checkId")
+                    val suffix = if (manualCheck) "?manual=1" else ""
+                    api.get("/plus/order/$checkId$suffix")
                 }
                 var state = api.get("/plus")
                 if (state.optBoolean("admin")) {
@@ -133,13 +138,31 @@ class PlusActivity : AppCompatActivity() {
                     return@launch
                 }
                 render(state)
+                if (manualCheck) {
+                    binding.btnCheckStatus.text = "Cek status"
+                }
+                binding.swipePlus.isRefreshing = false
+                binding.btnStartQrisCheckout.isEnabled = true
+                binding.btnCheckStatus.isEnabled = true
+                binding.btnContinueQr.isEnabled = true
+
                 while (state.optJSONObject("current") != null) {
                     val order = state.getJSONObject("current")
-                    delay(12_000)
-                    api.get("/plus/order/${order.getString("id")}")
-                    state = api.get("/plus")
-                    if (order.toString() != state.optJSONObject("current")?.toString()) {
-                        render(state)
+                    val orderId = order.getString("id")
+                    delay(3_000)
+                    try {
+                        val latestOrder = api.get("/plus/order/$orderId")
+                        val changed = latestOrder.optString("status") != order.optString("status") ||
+                            latestOrder.optString("qrUrl") != order.optString("qrUrl") ||
+                            latestOrder.optLong("totalAmount") != order.optLong("totalAmount")
+                        if (changed) {
+                            state = api.get("/plus")
+                            render(state)
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        // Retry on next tick without dismissing the active QR code
                     }
                 }
             } catch (error: CancellationException) {
@@ -153,6 +176,7 @@ class PlusActivity : AppCompatActivity() {
                 binding.swipePlus.isRefreshing = false
                 binding.btnStartQrisCheckout.isEnabled = true
                 binding.btnCheckStatus.isEnabled = true
+                binding.btnCheckStatus.text = "Cek status"
                 binding.btnContinueQr.isEnabled = true
             }
         }
@@ -281,12 +305,13 @@ class PlusActivity : AppCompatActivity() {
         }
 
         dialog.setOnShowListener {
+            binding.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             dialogBinding.animatedCheckmark.play()
             dialogBinding.layoutSuccessDetails.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setStartDelay(260L)
-                .setDuration(380L)
+                .setStartDelay(140L)
+                .setDuration(260L)
                 .setInterpolator(DecelerateInterpolator())
                 .start()
         }
@@ -407,7 +432,7 @@ class PlusActivity : AppCompatActivity() {
         binding.btnCheckStatus.layoutParams = checkParams
 
         binding.btnCheckStatus.setOnClickListener {
-            refresh(checkId = orderId)
+            refresh(checkId = orderId, manualCheck = true)
         }
     }
 

@@ -153,15 +153,21 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
     return publicOrder((await orders.doc(order.id).get()).data());
   }
 
-  async function reconcile(id, uid, force = false) {
+  async function reconcile(id, uid, force = false, manual = false) {
     if (!provider.enabled || !/^ep-[\da-f-]{36}$/.test(id)) return null;
     const ref = orders.doc(id);
     const reserved = await db.runTransaction(async tx => {
       const latest = await tx.get(ref);
       if (!latest.exists || !belongs(latest.data()) || (uid && latest.get('uid') !== uid)) return null;
       const data = latest.data();
-      if (force || (data.nextCheckAt || 0) <= Date.now()) {
-        tx.update(ref, { nextCheckAt: Date.now() + 10_000 });
+      if (!force && !OPEN.includes(data.status)) {
+        return { query: false, data };
+      }
+      const now = Date.now();
+      const cooldown = manual ? 1_000 : 3_000;
+      const minNext = manual ? (data.checkedAt || 0) + 1_000 : (data.nextCheckAt || 0);
+      if (force || minNext <= now) {
+        tx.update(ref, { nextCheckAt: now + cooldown });
         return { query: true, data };
       }
       return { query: false, data };

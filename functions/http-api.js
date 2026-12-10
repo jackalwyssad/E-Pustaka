@@ -77,7 +77,7 @@ export function createApiHandler({ db, verifyIdToken, openPage, createPayments, 
       }
       const orderId = /^\/plus\/order\/(ep-[\da-f-]{36})$/.exec(path)?.[1];
       if (orderId && req.method === 'GET') {
-        const order = await payments.reconcile(orderId, user.uid);
+        const order = await payments.reconcile(orderId, user.uid, false, req.query.manual === '1');
         return order ? res.json(order) : res.sendStatus(404);
       }
       return res.sendStatus(404);

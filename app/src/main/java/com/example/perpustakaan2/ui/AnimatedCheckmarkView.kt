@@ -92,8 +92,8 @@ class AnimatedCheckmarkView @JvmOverloads constructor(
         invalidate()
 
         val circleAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 380L
-            interpolator = OvershootInterpolator(1.65f)
+            duration = 260L
+            interpolator = OvershootInterpolator(1.6f)
             addUpdateListener {
                 circleScale = it.animatedValue as Float
                 invalidate()
@@ -101,8 +101,8 @@ class AnimatedCheckmarkView @JvmOverloads constructor(
         }
 
         val rippleAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 700L
-            startDelay = 120L
+            duration = 520L
+            startDelay = 80L
             interpolator = DecelerateInterpolator()
             addUpdateListener {
                 rippleProgress = it.animatedValue as Float
@@ -111,8 +111,8 @@ class AnimatedCheckmarkView @JvmOverloads constructor(
         }
 
         val checkAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 380L
-            startDelay = 240L
+            duration = 260L
+            startDelay = 120L
             interpolator = DecelerateInterpolator(1.4f)
             addUpdateListener {
                 checkProgress = it.animatedValue as Float
@@ -121,8 +121,8 @@ class AnimatedCheckmarkView @JvmOverloads constructor(
         }
 
         val sparkleAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 620L
-            startDelay = 340L
+            duration = 460L
+            startDelay = 180L
             interpolator = DecelerateInterpolator()
             addUpdateListener {
                 sparkleProgress = it.animatedValue as Float

@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.ui
 
+import com.example.perpustakaan2.util.Constants
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -94,7 +95,7 @@ class ManageCategoriesActivity : AppCompatActivity() {
                             Toast.makeText(this@ManageCategoriesActivity, "Kategori disimpan", Toast.LENGTH_SHORT).show()
                         },
                         onFailure = { e ->
-                            Toast.makeText(this@ManageCategoriesActivity, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@ManageCategoriesActivity, Constants.translateError(e, "Kategori gagal disimpan. Coba lagi."), Toast.LENGTH_SHORT).show()
                         }
                     )
                 }
@@ -115,7 +116,7 @@ class ManageCategoriesActivity : AppCompatActivity() {
                             Toast.makeText(this@ManageCategoriesActivity, "Kategori dihapus", Toast.LENGTH_SHORT).show()
                         },
                         onFailure = { e ->
-                            Toast.makeText(this@ManageCategoriesActivity, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@ManageCategoriesActivity, Constants.translateError(e, "Kategori gagal dihapus. Coba lagi."), Toast.LENGTH_SHORT).show()
                         }
                     )
                 }

@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.data.repository
 
+import com.example.perpustakaan2.util.UserMessage
 import com.example.perpustakaan2.data.model.Book
 import com.example.perpustakaan2.data.model.QueueEntry
 import com.example.perpustakaan2.util.Constants
@@ -18,10 +19,10 @@ class QueueRepository(
     private val booksCollection = firestore.collection(Constants.COLLECTION_BOOKS)
 
     suspend fun joinQueue(userId: String, book: Book, tipe: String = Constants.TIPE_PINJAM): Result<Int> {
-        if (EpustakaApi.protectedBuild) return libraryAction("join", "bookId", book.id, tipe).map { it.getInt("number") }
+        if (EpustakaApi.protectedBuild) return libraryAction("join", "bookId", book.id, tipe).mapCatching { it.getInt("number") }
         return try {
             val effectiveBookId = book.id.ifBlank {
-                throw Exception("Identitas buku tidak valid.")
+                throw UserMessage("Buku ini belum tersedia.")
             }
 
             val existingQueue = queueCollection
@@ -36,7 +37,7 @@ class QueueRepository(
                 entryTipe == tipe && (status == Constants.STATUS_MENUNGGU || status == Constants.STATUS_TERSEDIA)
             }
             if (alreadyInQueue) {
-                throw Exception("Anda sudah terdaftar dalam antrian buku ini.")
+                throw UserMessage("Anda sudah masuk antrean buku ini.")
             }
 
             val activeQueuesSnapshot = queueCollection
@@ -78,8 +79,7 @@ class QueueRepository(
 
             Result.success(nextNumber)
         } catch (e: Exception) {
-            val pesan = e.localizedMessage ?: e.message ?: "Gagal bergabung ke dalam antrian."
-            Result.failure(Exception(pesan))
+            Result.failure(e)
         }
     }
 
@@ -123,7 +123,7 @@ class QueueRepository(
 
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal membatalkan antrian: ${e.localizedMessage ?: e.message}"))
+            Result.failure(e)
         }
     }
 
@@ -161,7 +161,7 @@ class QueueRepository(
     }
 
     suspend fun claimAvailableBook(queueId: String, userId: String, book: Book): Result<String> {
-        if (EpustakaApi.protectedBuild) return libraryAction("claim", "queueId", queueId).map { it.getString("loanId") }
+        if (EpustakaApi.protectedBuild) return libraryAction("claim", "queueId", queueId).mapCatching { it.getString("loanId") }
         return try {
             val loanId = loanRepository.borrowBook(userId, book, fromQueue = true).getOrThrow()
             queueCollection.document(queueId).update("status", "dipinjam").await()
@@ -175,7 +175,7 @@ class QueueRepository(
             }
             Result.success(loanId)
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal mengklaim buku: ${e.localizedMessage ?: e.message}"))
+            Result.failure(e)
         }
     }
 }

@@ -540,7 +540,11 @@ class PdfReaderActivity : AppCompatActivity() {
                     renderPage(initialIndex)
                 },
                 onFailure = { e ->
-                    Toast.makeText(this@PdfReaderActivity, "Gagal memuat dokumen: ${e.message}", Toast.LENGTH_SHORT).show()
+                    binding.tvPageIndicator.text = Constants.translateError(e, "Buku belum bisa dibuka. Coba lagi.")
+                    binding.sliderPage.visibility = View.GONE
+                    binding.btnPrevPage.isEnabled = false
+                    binding.btnNextPage.isEnabled = false
+                    binding.btnBookmarkPage.isEnabled = false
                 }
             )
         }

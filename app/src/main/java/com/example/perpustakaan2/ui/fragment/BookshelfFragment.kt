@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.ui.fragment
 
+import com.example.perpustakaan2.util.Constants
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -160,7 +161,7 @@ class BookshelfFragment : Fragment() {
                             Toast.makeText(requireContext(), "Buku berhasil dikembalikan", Toast.LENGTH_SHORT).show()
                         },
                         onFailure = { e ->
-                            Toast.makeText(requireContext(), "Gagal: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(requireContext(), Constants.translateError(e, "Buku gagal dikembalikan. Coba lagi."), Toast.LENGTH_SHORT).show()
                         }
                     )
                 }
@@ -181,7 +182,7 @@ class BookshelfFragment : Fragment() {
                             Toast.makeText(requireContext(), "Pinjaman berhasil diperpanjang 3 hari", Toast.LENGTH_SHORT).show()
                         },
                         onFailure = { e ->
-                            Toast.makeText(requireContext(), "Gagal: ${e.message}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(requireContext(), Constants.translateError(e, "Pinjaman gagal diperpanjang. Coba lagi."), Toast.LENGTH_LONG).show()
                         }
                     )
                 }
@@ -202,7 +203,7 @@ class BookshelfFragment : Fragment() {
                             Toast.makeText(requireContext(), "Berhasil membatalkan antrian", Toast.LENGTH_SHORT).show()
                         },
                         onFailure = { e ->
-                            Toast.makeText(requireContext(), "Gagal: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(requireContext(), Constants.translateError(e, "Antrean gagal dibatalkan. Coba lagi."), Toast.LENGTH_SHORT).show()
                         }
                     )
                 }
@@ -226,7 +227,7 @@ class BookshelfFragment : Fragment() {
                     Toast.makeText(requireContext(), "Buku berhasil dipinjam dari antrian!", Toast.LENGTH_SHORT).show()
                 },
                 onFailure = { e ->
-                    Toast.makeText(requireContext(), "Gagal klaim: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(requireContext(), Constants.translateError(e, "Buku dari antrean gagal dipinjam. Coba lagi."), Toast.LENGTH_SHORT).show()
                 }
             )
         }

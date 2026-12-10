@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.ui
 
+import com.example.perpustakaan2.util.Constants
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
@@ -68,7 +69,7 @@ class UserListActivity : AppCompatActivity() {
                             Toast.makeText(this@UserListActivity, "Peran berhasil diubah", Toast.LENGTH_SHORT).show()
                         },
                         onFailure = { e ->
-                            Toast.makeText(this@UserListActivity, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@UserListActivity, Constants.translateError(e, "Peran pengguna gagal diubah. Coba lagi."), Toast.LENGTH_SHORT).show()
                         }
                     )
                 }

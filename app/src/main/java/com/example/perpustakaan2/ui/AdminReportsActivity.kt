@@ -1,5 +1,7 @@
 package com.example.perpustakaan2.ui
 
+import com.example.perpustakaan2.util.Constants
+import com.example.perpustakaan2.util.UserMessage
 import android.app.DatePickerDialog
 import android.graphics.Color
 import android.graphics.Typeface
@@ -202,7 +204,7 @@ class AdminReportsActivity : AppCompatActivity() {
                 binding.layoutReportLoading.visibility = View.GONE
                 binding.layoutReportContent.visibility = View.GONE
                 binding.layoutReportError.visibility = View.VISIBLE
-                binding.tvReportError.text = error.message ?: "Laporan belum tersedia."
+                binding.tvReportError.text = Constants.translateError(error, "Laporan belum bisa dimuat. Coba lagi.")
             } finally {
                 binding.swipeReports.isRefreshing = false
             }
@@ -212,7 +214,7 @@ class AdminReportsActivity : AppCompatActivity() {
     private suspend fun fetchReport(type: ReportType, from: Calendar, to: Calendar): JSONObject {
         val first = date.format(from.time)
         val last = date.format(to.time)
-        require(first <= last) { "Tanggal akhir harus pada atau setelah tanggal mulai." }
+        if (first > last) throw UserMessage("Tanggal akhir harus pada atau setelah tanggal mulai.")
         return if (type == ReportType.LIBRARY && !EpustakaApi.protectedBuild) {
             localLibraryReport(date.parse(first)!!.time, date.parse(last)!!.time + 86_400_000L)
         } else api.get("/reports?tab=${type.key}&start=$first&end=$last")
@@ -664,7 +666,7 @@ class AdminReportsActivity : AppCompatActivity() {
                 throw error
             } catch (error: Exception) {
                 pendingWorkbook = null
-                toast(error.message ?: "Gagal menyiapkan laporan Excel.")
+                toast(Constants.translateError(error, "Laporan Excel gagal dibuat. Coba lagi."))
             } finally {
                 temporaryFile?.delete()
                 exportJob = null

@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.ui
 
+import com.example.perpustakaan2.util.Constants
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -187,7 +188,7 @@ class SecureReaderActivity : AppCompatActivity() {
         image.setImageDrawable(null)
         previous.isEnabled = false
         next.isEnabled = false
-        label.text = error.message ?: "Halaman belum tersedia."
+        label.text = Constants.translateError(error, "Halaman belum bisa dimuat. Coba lagi.")
         if (error is ApiError && error.status == 403 && access != "preview" && !isFinishing) {
             session?.cancel()
             AlertDialog.Builder(this).setTitle("Akses baca berakhir")

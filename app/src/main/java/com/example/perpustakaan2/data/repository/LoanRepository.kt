@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.data.repository
 
+import com.example.perpustakaan2.util.UserMessage
 import com.example.perpustakaan2.data.model.Book
 import com.example.perpustakaan2.data.model.Loan
 import com.example.perpustakaan2.util.Constants
@@ -21,10 +22,10 @@ class LoanRepository(
 
     suspend fun borrowBook(userId: String, book: Book, fromQueue: Boolean = false): Result<String> {
         if (EpustakaApi.protectedBuild) return libraryAction("borrow", "bookId", book.id)
-            .map { it.getString("loanId") }
+            .mapCatching { it.getString("loanId") }
         return try {
             val effectiveBookId = book.id.ifBlank {
-                throw Exception("Identitas buku tidak valid atau belum tersimpan.")
+                throw UserMessage("Buku ini belum tersedia.")
             }
 
             val userLoansSnapshot = loansCollection
@@ -35,12 +36,12 @@ class LoanRepository(
                 .await()
 
             if (userLoansSnapshot.size() >= Constants.BATAS_PINJAM_AKTIF) {
-                throw Exception("Batas maksimal peminjaman (${Constants.BATAS_PINJAM_AKTIF} buku) telah tercapai. Harap kembalikan buku yang sedang dipinjam terlebih dahulu.")
+                throw UserMessage("Batas pinjaman tercapai. Kembalikan satu buku dulu.")
             }
 
             val alreadyBorrowed = userLoansSnapshot.documents.any { it.getString("bookId") == effectiveBookId }
             if (alreadyBorrowed) {
-                throw Exception("Anda sudah sedang meminjam buku ini.")
+                throw UserMessage("Anda sedang meminjam buku ini.")
             }
 
             val bookRef = booksCollection.document(effectiveBookId)
@@ -53,7 +54,7 @@ class LoanRepository(
             }
 
             if (!fromQueue && currentBook.stokTersedia <= 0) {
-                throw Exception("Stok pinjaman buku reguler sedang habis. Silakan gunakan Sesi Baca Kilat (2 Jam) atau masuk ke Antrian.")
+                throw UserMessage("Buku sedang dipinjam. Pilih Baca Kilat atau masuk antrean.")
             }
 
             val loanRef = loansCollection.document()
@@ -101,22 +102,21 @@ class LoanRepository(
 
             Result.success(loanRef.id)
         } catch (e: Exception) {
-            val pesan = e.localizedMessage ?: e.message ?: "Terjadi kesalahan saat meminjam buku."
-            Result.failure(Exception(pesan))
+            Result.failure(e)
         }
     }
 
     suspend fun startQuickSession(userId: String, book: Book): Result<String> {
         if (EpustakaApi.protectedBuild) return libraryAction("borrow", "bookId", book.id, "kilat")
-            .map { it.getString("loanId") }
+            .mapCatching { it.getString("loanId") }
         return try {
             val effectiveBookId = book.id.ifBlank {
-                throw Exception("Identitas buku tidak valid atau belum tersimpan.")
+                throw UserMessage("Buku ini belum tersedia.")
             }
 
             val existing = getActiveLoanForBook(userId, effectiveBookId)
             if (existing != null) {
-                throw Exception("Anda sudah memiliki sesi peminjaman aktif untuk buku ini.")
+                throw UserMessage("Anda sudah memiliki sesi peminjaman aktif untuk buku ini.")
             }
 
             val bookRef = booksCollection.document(effectiveBookId)
@@ -129,7 +129,7 @@ class LoanRepository(
             }
 
             if (currentBook.stokSesiKilat <= 0) {
-                throw Exception("Slot Sesi Baca Kilat untuk buku ini sedang penuh. Silakan coba beberapa saat lagi atau gunakan pinjam reguler.")
+                throw UserMessage("Baca Kilat sedang penuh. Coba lagi nanti.")
             }
 
             val loanRef = loansCollection.document()
@@ -159,8 +159,7 @@ class LoanRepository(
 
             Result.success(loanRef.id)
         } catch (e: Exception) {
-            val pesan = e.localizedMessage ?: e.message ?: "Terjadi kesalahan saat memulai Sesi Baca Kilat."
-            Result.failure(Exception(pesan))
+            Result.failure(e)
         }
     }
 
@@ -171,7 +170,7 @@ class LoanRepository(
             val returnedLoan = firestore.runTransaction { transaction ->
                 val loanDoc = transaction.get(loanRef)
                 val loan = if (loanDoc.exists()) Loan.fromSnapshot(loanDoc) else null
-                    ?: throw Exception("Data peminjaman tidak ditemukan di database.")
+                    ?: throw UserMessage("Pinjaman tidak ditemukan.")
 
                 if (loan.status != Constants.STATUS_AKTIF && loan.status != Constants.STATUS_DIPERPANJANG) {
                     return@runTransaction null
@@ -211,7 +210,7 @@ class LoanRepository(
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal mengembalikan buku: ${e.localizedMessage ?: e.message}"))
+            Result.failure(e)
         }
     }
 
@@ -306,18 +305,18 @@ class LoanRepository(
             val loanRef = loansCollection.document(loanId)
             val loanDoc = loanRef.get().await()
             if (!loanDoc.exists()) {
-                throw Exception("Data peminjaman tidak ditemukan.")
+                throw UserMessage("Data peminjaman tidak ditemukan.")
             }
 
             val loan = Loan.fromSnapshot(loanDoc)
             if (loan.tipe != Constants.TIPE_PINJAM) {
-                throw Exception("Sesi baca kilat tidak dapat diperpanjang.")
+                throw UserMessage("Sesi baca kilat tidak dapat diperpanjang.")
             }
             if (loan.status == Constants.STATUS_DIPERPANJANG) {
-                throw Exception("Pinjaman ini sudah pernah diperpanjang.")
+                throw UserMessage("Pinjaman ini sudah pernah diperpanjang.")
             }
             if (loan.status != Constants.STATUS_AKTIF) {
-                throw Exception("Hanya pinjaman aktif yang dapat diperpanjang.")
+                throw UserMessage("Hanya pinjaman aktif yang dapat diperpanjang.")
             }
 
             val waitingQueue = queueCollection
@@ -328,7 +327,7 @@ class LoanRepository(
                 .await()
 
             if (!waitingQueue.isEmpty) {
-                throw Exception("Tidak dapat memperpanjang karena masih ada pembaca lain dalam antrian buku ini.")
+                throw UserMessage("Pinjaman tidak bisa diperpanjang karena buku ini sedang diantre.")
             }
 
             val newDueDate = loan.tanggalJatuhTempo + (Constants.MASA_PERPANJANG_HARI * Constants.MILLIS_PER_DAY)
@@ -341,7 +340,7 @@ class LoanRepository(
 
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception(Constants.translateError(e)))
+            Result.failure(e)
         }
     }
 
@@ -391,7 +390,7 @@ class LoanRepository(
 
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal menyimpan riwayat baca: ${e.localizedMessage ?: e.message}"))
+            Result.failure(e)
         }
     }
 

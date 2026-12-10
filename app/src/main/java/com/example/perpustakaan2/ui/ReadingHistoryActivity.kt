@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.ui
 
+import com.example.perpustakaan2.util.Constants
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -91,7 +92,7 @@ class ReadingHistoryActivity : AppCompatActivity() {
                         onFailure = { e ->
                             android.widget.Toast.makeText(
                                 this@ReadingHistoryActivity,
-                                "Gagal: ${e.message}",
+                                Constants.translateError(e, "Buku gagal dikembalikan. Coba lagi."),
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                         }

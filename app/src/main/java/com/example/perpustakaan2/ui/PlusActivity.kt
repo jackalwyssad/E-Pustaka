@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.ui
 
+import com.example.perpustakaan2.util.Constants
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -171,7 +172,7 @@ class PlusActivity : AppCompatActivity() {
                 binding.layoutPlusLoading.visibility = View.GONE
                 binding.layoutPlusBody.visibility = View.GONE
                 binding.layoutPlusError.visibility = View.VISIBLE
-                binding.tvPlusError.text = error.message ?: "Status langganan belum tersedia."
+                binding.tvPlusError.text = Constants.translateError(error, "Status langganan belum bisa dimuat. Coba lagi.")
             } finally {
                 binding.swipePlus.isRefreshing = false
                 binding.btnStartQrisCheckout.isEnabled = true
@@ -529,7 +530,7 @@ class PlusActivity : AppCompatActivity() {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            Toast.makeText(this@PlusActivity, error.message ?: "Riwayat belum tersedia.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@PlusActivity, Constants.translateError(error, "Riwayat baca belum bisa dimuat. Coba lagi."), Toast.LENGTH_SHORT).show()
         }
     }
 

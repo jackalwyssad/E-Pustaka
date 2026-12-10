@@ -1,6 +1,7 @@
 package com.example.perpustakaan2.data.repository
 
 import com.example.perpustakaan2.util.Constants
+import com.example.perpustakaan2.util.UserMessage
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.async
@@ -11,9 +12,9 @@ import org.json.JSONObject
 
 internal suspend fun localLibraryReport(from: Long, until: Long): JSONObject = coroutineScope {
     val auth = AuthRepository()
-    val user = auth.currentUser ?: error("Masuk dengan akun admin untuk melihat laporan.")
-    check(auth.getUserProfile(user.uid).getOrThrow().role == Constants.ROLE_ADMIN) {
-        "Laporan hanya tersedia untuk admin."
+    val user = auth.currentUser ?: throw UserMessage("Masuk sebagai admin untuk melihat laporan.")
+    if (auth.getUserProfile(user.uid).getOrThrow().role != Constants.ROLE_ADMIN) {
+        throw UserMessage("Laporan hanya tersedia untuk admin.")
     }
     val db = FirebaseFirestore.getInstance()
     val loans = db.collection(Constants.COLLECTION_LOANS)
@@ -25,7 +26,7 @@ internal suspend fun localLibraryReport(from: Long, until: Long): JSONObject = c
     val waiting = async { db.collection(Constants.COLLECTION_QUEUE).whereEqualTo("status", Constants.STATUS_MENUNGGU)
         .count().get(com.google.firebase.firestore.AggregateSource.SERVER).await().count }
     val records = started.await().documents
-    check(records.size <= 5_000) { "Data terlalu banyak. Persempit rentang laporan." }
+    if (records.size > 5_000) throw UserMessage("Data terlalu banyak. Persempit rentang laporan.")
     val fast = records.count { it.getString("tipe") == Constants.TIPE_KILAT }
     val now = System.currentTimeMillis()
     val deadlines = open.await().documents.mapNotNull { it.getLong("tanggalJatuhTempo")?.takeIf { date -> date > 0 } }

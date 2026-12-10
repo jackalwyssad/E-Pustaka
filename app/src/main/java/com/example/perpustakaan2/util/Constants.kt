@@ -1,5 +1,17 @@
 package com.example.perpustakaan2.util
 
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.storage.StorageException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+
+internal open class UserMessage(message: String) : Exception(message)
+
 object Constants {
     const val MASA_PINJAM_HARI = 7
     const val MASA_PERPANJANG_HARI = 3
@@ -33,43 +45,40 @@ object Constants {
     const val MILLIS_PER_HOUR = 3_600_000L
     const val MILLIS_PER_DAY = 86_400_000L
 
-    fun translateError(e: Throwable?): String {
-        if (e == null) return "Terjadi kesalahan yang tidak diketahui."
-        val msg = e.localizedMessage ?: e.message ?: ""
-        return when {
-            msg.contains("transactions require all reads to be executed before all writes", ignoreCase = true) ->
-                "Gagal memproses transaksi basis data. Silakan coba kembali."
-            msg.contains("PERMISSION_DENIED", ignoreCase = true) || msg.contains("insufficient permissions", ignoreCase = true) ->
-                "Akses ditolak oleh izin keamanan database. Pastikan koneksi dan akun Anda valid."
-            msg.contains("Unable to resolve host", ignoreCase = true) || msg.contains("network error", ignoreCase = true) || msg.contains("timeout", ignoreCase = true) ->
-                "Koneksi internet bermasalah. Pastikan perangkat Anda terhubung ke internet."
-            msg.contains("Invalid document reference", ignoreCase = true) ->
-                "Identitas dokumen buku tidak valid atau belum tersimpan."
-            msg.contains("Task is not yet complete", ignoreCase = true) ->
-                "Operasi masih berjalan di latar belakang. Silakan coba kembali sesaat lagi."
-            msg.contains("already in use", ignoreCase = true) ->
-                "Alamat email ini sudah digunakan oleh akun lain."
-            msg.contains("badly formatted", ignoreCase = true) ->
-                "Format alamat email tidak valid."
-            msg.contains("wrong password", ignoreCase = true) ||
-                msg.contains("invalid credential", ignoreCase = true) ||
-                msg.contains("credential is incorrect", ignoreCase = true) ||
-                msg.contains("password is invalid", ignoreCase = true) ->
-                "Email atau kata sandi yang Anda masukkan salah. Silakan periksa kembali."
-            msg.contains("user not found", ignoreCase = true) ||
-                msg.contains("no user record", ignoreCase = true) ->
-                "Akun dengan email tersebut tidak ditemukan."
-            msg.contains("too-many-requests", ignoreCase = true) ||
-                msg.contains("blocked all requests", ignoreCase = true) ->
-                "Terlalu banyak percobaan gagal. Silakan tunggu beberapa saat lalu coba lagi."
-            msg.contains("user-disabled", ignoreCase = true) ->
-                "Akun ini telah dinonaktifkan."
-            msg.contains("requires Blaze", ignoreCase = true) ->
-                "Penyimpanan awan memerlukan aktivasi paket berbayar."
-            msg.isNotBlank() && !msg.startsWith("com.google") && !msg.startsWith("java.") ->
-                msg
-            else ->
-                "Terjadi kendala sistem. Silakan coba kembali sesaat lagi."
+    fun translateError(error: Throwable?, fallback: String = "Terjadi kendala. Coba lagi."): String =
+        generateSequence(error) { it.cause }.take(6).firstNotNullOfOrNull(::messageFor) ?: fallback
+
+    private fun messageFor(error: Throwable): String? =
+        when (error) {
+            is UserMessage -> error.message
+            is FirebaseNetworkException, is UnknownHostException, is ConnectException,
+            is NoRouteToHostException -> "Periksa koneksi internet, lalu coba lagi."
+            is SocketTimeoutException -> "Layanan terlalu lama merespons. Coba lagi."
+            is FirebaseTooManyRequestsException -> "Terlalu banyak percobaan. Coba lagi nanti."
+            is FirebaseAuthException -> when (error.errorCode) {
+                "ERROR_INVALID_EMAIL" -> "Periksa kembali alamat email."
+                "ERROR_EMAIL_ALREADY_IN_USE" -> "Email ini sudah terdaftar."
+                "ERROR_INVALID_CREDENTIAL", "ERROR_INVALID_LOGIN_CREDENTIALS", "ERROR_WRONG_PASSWORD", "ERROR_USER_NOT_FOUND" ->
+                    "Email atau kata sandi salah."
+                "ERROR_USER_DISABLED" -> "Akun ini dinonaktifkan."
+                "ERROR_WEAK_PASSWORD" -> "Pilih kata sandi yang lebih kuat."
+                "ERROR_USER_TOKEN_EXPIRED", "ERROR_REQUIRES_RECENT_LOGIN", "ERROR_INVALID_USER_TOKEN" ->
+                    "Silakan masuk kembali."
+                else -> null
+            }
+            is FirebaseFirestoreException -> when (error.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED -> "Anda tidak memiliki akses untuk tindakan ini."
+                FirebaseFirestoreException.Code.UNAUTHENTICATED -> "Silakan masuk kembali."
+                FirebaseFirestoreException.Code.UNAVAILABLE, FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+                    "Layanan sedang sulit dihubungi. Coba lagi."
+                else -> null
+            }
+            is StorageException -> when (error.errorCode) {
+                StorageException.ERROR_NOT_AUTHENTICATED -> "Silakan masuk kembali."
+                StorageException.ERROR_NOT_AUTHORIZED -> "Akses ke berkas ditolak."
+                StorageException.ERROR_RETRY_LIMIT_EXCEEDED -> "Layanan terlalu lama merespons. Coba lagi."
+                else -> null
+            }
+            else -> null
         }
-    }
 }

@@ -1,5 +1,7 @@
 package com.example.perpustakaan2.ui.fragment
 
+import com.example.perpustakaan2.util.Constants
+import com.example.perpustakaan2.util.UserMessage
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -32,6 +34,7 @@ import com.example.perpustakaan2.ui.LoginActivity
 import com.example.perpustakaan2.ui.ReadingHistoryActivity
 import com.example.perpustakaan2.util.CloudUploader
 import com.google.firebase.storage.FirebaseStorage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -196,7 +199,7 @@ class ProfileFragment : Fragment() {
                                 observeUserData()
                             },
                             onFailure = { e ->
-                                Toast.makeText(requireContext(), "Gagal: ${e.message}", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(requireContext(), Constants.translateError(e, "Nama gagal disimpan. Coba lagi."), Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
@@ -221,15 +224,16 @@ class ProfileFragment : Fragment() {
                 }
 
                 val uploadRes = CloudUploader.uploadFile(localFile, "image/jpeg")
-                var firebaseErr: String? = null
                 val finalUrl = uploadRes.getOrElse {
                     try {
                         val fileName = "avatar_${uid}_${UUID.randomUUID()}.jpg"
                         val storageRef = FirebaseStorage.getInstance().reference.child("avatars/$fileName")
                         storageRef.putFile(Uri.fromFile(localFile)).await()
                         storageRef.downloadUrl.await().toString()
-                    } catch (fbEx: Exception) {
-                        firebaseErr = fbEx.message ?: fbEx.javaClass.simpleName
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        android.util.Log.w("ProfileFragment", "Cadangan unggahan gagal: ${error.javaClass.simpleName}")
                         null
                     }
                 }
@@ -254,21 +258,17 @@ class ProfileFragment : Fragment() {
                             observeUserData()
                         },
                         onFailure = { e ->
-                            Toast.makeText(ctx, "Gagal menyimpan profil: ${e.message}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(ctx, Constants.translateError(e, "Foto profil gagal disimpan. Coba lagi."), Toast.LENGTH_LONG).show()
                         }
                     )
                 } else {
-                    val cloudErr = uploadRes.exceptionOrNull()?.message ?: "Tidak diketahui"
-                    val fbDetail = firebaseErr ?: "Tidak tersedia"
-                    AlertDialog.Builder(ctx)
-                        .setTitle("Gagal Mengunggah Foto Profil")
-                        .setMessage("Foto tidak dapat diunggah ke Cloud.\n\n• Cloud: $cloudErr\n• Firebase Storage: $fbDetail\n\nPeriksa koneksi internet Anda lalu coba lagi.")
-                        .setPositiveButton("Mengerti", null)
-                        .show()
+                    Toast.makeText(ctx, "Foto profil gagal diunggah. Coba lagi.", Toast.LENGTH_LONG).show()
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 if (isAdded) {
-                    Toast.makeText(ctx, "Gagal memproses foto: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(ctx, Constants.translateError(e, "Foto tidak bisa dibuka. Pilih foto lain."), Toast.LENGTH_LONG).show()
                 }
             } finally {
                 localFile.delete()
@@ -281,7 +281,7 @@ class ProfileFragment : Fragment() {
 
     private fun copyUriToFile(ctx: android.content.Context, uri: Uri, targetFile: File) {
         val inputStream = ctx.contentResolver.openInputStream(uri)
-            ?: throw IOException("Tidak dapat membuka foto dari penyedia file (InputStream null). Coba pilih foto dari penyimpanan lokal.")
+            ?: throw UserMessage("Foto tidak bisa dibuka. Pilih foto lain.")
         var totalBytes = 0L
         inputStream.use { input ->
             FileOutputStream(targetFile).use { output ->
@@ -297,7 +297,7 @@ class ProfileFragment : Fragment() {
         }
         if (totalBytes <= 0L || !targetFile.exists() || targetFile.length() <= 0L) {
             targetFile.delete()
-            throw IOException("Berkas foto yang dipilih kosong (0 byte).")
+            throw UserMessage("Foto kosong. Pilih foto lain.")
         }
     }
 
@@ -379,7 +379,7 @@ class ProfileFragment : Fragment() {
             }
 
             val decoded = bitmap
-                ?: throw IOException("Format gambar tidak didukung atau berkas rusak. Gunakan JPG, PNG, atau WebP.")
+                ?: throw UserMessage("Foto tidak bisa dibuka. Pilih foto JPG, PNG, atau WebP lain.")
 
             val ratio = minOf(maxDim.toFloat() / decoded.width, maxDim.toFloat() / decoded.height, 1f)
             val scaled = if (ratio < 1f) {

@@ -3,6 +3,7 @@ package com.example.perpustakaan2.data.repository
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.example.perpustakaan2.BuildConfig
+import com.example.perpustakaan2.util.UserMessage
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -30,11 +31,11 @@ internal class EpustakaApi {
 
     suspend fun page(bookId: String, number: Int, access: String): Bitmap =
         request("/reader/$bookId/page/$number?access=$access", null) { input ->
-            BitmapFactory.decodeStream(input) ?: error("Halaman gagal ditampilkan.")
+            BitmapFactory.decodeStream(input) ?: throw UserMessage("Halaman belum bisa ditampilkan. Coba lagi.")
         }
 
     suspend fun uploadPdf(bookId: String, file: File): JSONObject {
-        check(configured) { "Layanan server E-Pustaka belum terhubung." }
+        if (!configured) throw UserMessage("Layanan E-Pustaka belum terhubung.")
         val token = FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
         return withContext(Dispatchers.IO) {
             val connection = URL("$endpoint/admin/books/$bookId/pdf").openConnection() as HttpURLConnection
@@ -57,13 +58,7 @@ internal class EpustakaApi {
                     val message = connection.errorStream?.bufferedReader()?.use { reader ->
                         runCatching { JSONObject(reader.readText()).optString("message") }.getOrNull()
                     }
-                    throw ApiError(code, message?.takeIf(String::isNotBlank) ?: when (code) {
-                        401 -> "Silakan masuk kembali."
-                        403 -> "Upload PDF hanya tersedia untuk admin."
-                        404 -> "Data buku tidak ditemukan di server."
-                        413 -> "Ukuran file PDF melebihi batas maksimal 30 MB."
-                        else -> "Gagal menerbitkan PDF ke server. Coba lagi."
-                    })
+                    throw ApiError(code, message, "PDF belum bisa diterbitkan. Coba lagi.")
                 }
                 JSONObject(connection.inputStream.use { it.readBytes().decodeToString() })
             } finally {
@@ -73,7 +68,7 @@ internal class EpustakaApi {
     }
 
     private suspend fun <T> request(path: String, body: JSONObject?, decode: (java.io.InputStream) -> T): T {
-        check(configured) { "Layanan E-Pustaka Plus dan laporan belum terhubung." }
+        if (!configured) throw UserMessage("Layanan E-Pustaka belum terhubung.")
         val token = FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
         return withContext(Dispatchers.IO) {
             val connection = URL(endpoint + path).openConnection() as HttpURLConnection
@@ -93,12 +88,7 @@ internal class EpustakaApi {
                     val message = connection.errorStream?.bufferedReader()?.use { reader ->
                         runCatching { JSONObject(reader.readText()).optString("message") }.getOrNull()
                     }
-                    throw ApiError(code, message?.takeIf(String::isNotBlank) ?: when (code) {
-                        401 -> "Silakan masuk kembali."
-                        403 -> "Anda tidak memiliki akses."
-                        404 -> "Data tidak tersedia."
-                        else -> "Layanan sementara tidak tersedia. Coba lagi."
-                    })
+                    throw ApiError(code, message)
                 }
                 connection.inputStream.use(decode)
             } finally {
@@ -108,7 +98,44 @@ internal class EpustakaApi {
     }
 }
 
-internal class ApiError(val status: Int, message: String) : Exception(message)
+internal class ApiError(
+    val status: Int,
+    serverMessage: String?,
+    fallback: String = "Layanan belum tersedia. Coba lagi."
+) : UserMessage(apiMessage(status, serverMessage, fallback))
+
+private fun apiMessage(status: Int, message: String?, fallback: String): String = when (message) {
+    "Silakan masuk untuk membaca." -> "Silakan masuk untuk membaca."
+    "Laporan hanya tersedia untuk admin.", "Harga Plus hanya dapat diubah oleh admin.",
+    "Upload PDF hanya tersedia untuk admin." -> "Fitur ini hanya tersedia untuk admin."
+    "Buku sudah tidak tersedia.", "Buku tidak ditemukan.", "Data buku tidak ditemukan di katalog." ->
+        "Buku ini sudah tidak tersedia."
+    "Halaman buku ini sedang disiapkan.", "Halaman belum tersedia." -> "Halaman buku belum tersedia. Coba lagi nanti."
+    "Akses baca sudah berakhir atau belum aktif.", "Akses baca sudah berakhir." ->
+        "Akses baca belum aktif atau sudah berakhir."
+    "Pinjaman tidak ditemukan.", "Antrean tidak ditemukan.", "Buku ini masih memiliki antrean.",
+    "Anda sudah terdaftar dalam antrean.", "Giliran Anda belum tersedia.",
+    "Hanya pinjaman reguler aktif yang bisa diperpanjang satu kali." -> message
+    "Buku ini sudah aktif atau batas pinjaman tercapai." -> "Buku sudah dipinjam atau batas pinjaman tercapai."
+    "Stok habis. Silakan masuk antrean." -> "Buku sedang dipinjam. Silakan masuk antrean."
+    "Berkas PDF kosong.", "Berkas yang diunggah bukan dokumen PDF yang valid.",
+    "Berkas PDF rusak atau tidak dapat dibaca.", "PDF tidak memiliki halaman yang dapat ditampilkan." ->
+        "PDF tidak dapat dibaca. Pilih berkas lain."
+    "PDF terkunci kata sandi. Gunakan PDF tanpa proteksi sandi." -> "PDF terkunci. Pilih PDF tanpa kata sandi."
+    "Tanggal tidak valid.", "Jenis laporan tidak valid.", "Data terlalu banyak. Persempit rentang laporan." -> message
+    "Pilih rentang dengan tanggal akhir pada atau setelah tanggal mulai." -> "Tanggal akhir harus pada atau setelah tanggal mulai."
+    "Masukkan harga dalam rupiah utuh sesuai rentang yang ditampilkan." -> "Masukkan harga sesuai rentang yang ditampilkan."
+    "Harga Plus baru saja berubah. Muat ulang untuk melihat harga terbaru." -> "Harga berubah. Muat ulang untuk melihat harga terbaru."
+    "Harga Plus belum tersedia untuk checkout.", "Pembayaran QRIS belum aktif." -> "Pembayaran QRIS belum tersedia."
+    else -> when (status) {
+        401 -> "Silakan masuk kembali."
+        403 -> "Anda tidak memiliki akses untuk tindakan ini."
+        404 -> "Data tidak ditemukan."
+        413 -> "Ukuran PDF maksimal 30 MB."
+        429 -> "Terlalu banyak percobaan. Coba lagi nanti."
+        else -> fallback
+    }
+}
 
 internal suspend fun libraryAction(action: String, field: String, id: String, type: String = "pinjam"): Result<JSONObject> =
     try {

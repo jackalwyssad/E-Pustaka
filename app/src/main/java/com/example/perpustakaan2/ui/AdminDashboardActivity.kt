@@ -134,7 +134,7 @@ class AdminDashboardActivity : AppCompatActivity() {
                                 Toast.makeText(this@AdminDashboardActivity, "Data contoh berhasil dimuat!", Toast.LENGTH_SHORT).show()
                             },
                             onFailure = { e ->
-                                Toast.makeText(this@AdminDashboardActivity, "Gagal memuat data: ${e.message}", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this@AdminDashboardActivity, Constants.translateError(e, "Data contoh gagal dimuat. Coba lagi."), Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
@@ -152,7 +152,7 @@ class AdminDashboardActivity : AppCompatActivity() {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            Toast.makeText(this@AdminDashboardActivity, error.message ?: "Harga Plus gagal dimuat.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this@AdminDashboardActivity, Constants.translateError(error, "Harga langganan belum bisa dimuat. Coba lagi."), Toast.LENGTH_LONG).show()
         } finally {
             binding.btnPlusPrice.isEnabled = true
         }
@@ -235,7 +235,7 @@ class AdminDashboardActivity : AppCompatActivity() {
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    dialogBinding.tilPlusPrice.error = error.message ?: "Harga Plus gagal disimpan."
+                    dialogBinding.tilPlusPrice.error = Constants.translateError(error, "Harga langganan gagal disimpan. Coba lagi.")
                 } finally {
                     dialogBinding.etPlusPrice.isEnabled = true
                     dialogBinding.btnSavePlusPrice.isEnabled = true
@@ -294,8 +294,8 @@ class AdminDashboardActivity : AppCompatActivity() {
                         Toast.makeText(this@AdminDashboardActivity, "Kata sandi berhasil diganti.", Toast.LENGTH_LONG).show()
                     } catch (error: CancellationException) {
                         throw error
-                    } catch (error: FirebaseAuthWeakPasswordException) {
-                        dialogBinding.tilNewPassword.error = error.reason ?: "Pilih kata sandi yang lebih kuat."
+                    } catch (_: FirebaseAuthWeakPasswordException) {
+                        dialogBinding.tilNewPassword.error = "Pilih kata sandi yang lebih kuat."
                     } catch (_: FirebaseAuthInvalidCredentialsException) {
                         dialogBinding.tilOldPassword.error = "Kata sandi sekarang salah."
                     } catch (error: Exception) {
@@ -352,7 +352,7 @@ class AdminDashboardActivity : AppCompatActivity() {
                             Toast.makeText(this@AdminDashboardActivity, "Buku berhasil dihapus", Toast.LENGTH_SHORT).show()
                         },
                         onFailure = { e ->
-                            Toast.makeText(this@AdminDashboardActivity, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@AdminDashboardActivity, Constants.translateError(e, "Buku gagal dihapus. Coba lagi."), Toast.LENGTH_SHORT).show()
                         }
                     )
                 }

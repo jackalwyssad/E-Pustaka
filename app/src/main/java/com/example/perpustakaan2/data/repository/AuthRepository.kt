@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.data.repository
 
+import com.example.perpustakaan2.util.UserMessage
 import com.example.perpustakaan2.data.model.User
 import com.example.perpustakaan2.util.Constants
 import com.google.firebase.auth.EmailAuthProvider
@@ -19,7 +20,7 @@ class AuthRepository(
     suspend fun register(nama: String, email: String, pass: String): Result<String> {
         return try {
             val authResult = auth.createUserWithEmailAndPassword(email, pass).await()
-            val firebaseUser = authResult.user ?: throw Exception("Pendaftaran akun gagal dibuat.")
+            val firebaseUser = authResult.user ?: throw UserMessage("Pendaftaran akun gagal dibuat.")
 
             // Kirim link verifikasi ke Gmail
             firebaseUser.sendEmailVerification().await()
@@ -58,10 +59,10 @@ class AuthRepository(
     }
 
     suspend fun changeAdminPassword(currentPassword: String, newPassword: String) {
-        val user = auth.currentUser ?: error("Masuk kembali sebagai admin.")
-        val email = user.email ?: error("Akun ini tidak memiliki sandi email.")
-        check(EpustakaApi.protectedBuild && hasCurrentAdminSession() && auth.currentUser?.uid == user.uid) {
-            "Masuk kembali sebagai admin."
+        val user = auth.currentUser ?: throw UserMessage("Silakan masuk kembali sebagai admin.")
+        val email = user.email ?: throw UserMessage("Akun ini tidak memakai kata sandi.")
+        if (!EpustakaApi.protectedBuild || !hasCurrentAdminSession() || auth.currentUser?.uid != user.uid) {
+            throw UserMessage("Silakan masuk kembali sebagai admin.")
         }
         user.reauthenticate(EmailAuthProvider.getCredential(email, currentPassword)).await()
         user.updatePassword(newPassword).await()
@@ -72,7 +73,7 @@ class AuthRepository(
 
         return try {
             val authResult = auth.signInWithEmailAndPassword(email, pass).await()
-            val firebaseUser = authResult.user ?: throw Exception("Pengguna tidak ditemukan.")
+            val firebaseUser = authResult.user ?: throw UserMessage("Pengguna tidak ditemukan.")
 
             try {
                 firebaseUser.reload().await()
@@ -84,7 +85,7 @@ class AuthRepository(
                     firebaseUser.sendEmailVerification()
                 } catch (_: Exception) {}
                 auth.signOut()
-                throw Exception("Email Anda belum diverifikasi. Silakan buka Gmail Anda dan klik tautan verifikasi yang telah dikirimkan.")
+                throw UserMessage("Verifikasi email sebelum masuk. Periksa kotak masuk atau folder spam.")
             }
 
             val doc = firestore.collection(Constants.COLLECTION_USERS)
@@ -111,7 +112,7 @@ class AuthRepository(
 
             Result.success(user)
         } catch (e: Exception) {
-            Result.failure(Exception(Constants.translateError(e)))
+            Result.failure(e)
         }
     }
 
@@ -122,14 +123,14 @@ class AuthRepository(
         } catch (error: com.google.firebase.auth.FirebaseAuthInvalidUserException) {
             Result.success("Jika email terdaftar, tautan reset akan dikirim.")
         } catch (error: Exception) {
-            Result.failure(Exception(Constants.translateError(error)))
+            Result.failure(error)
         }
         val trimmedEmail = email.trim()
         if (trimmedEmail.isEmpty()) {
-            return Result.failure(Exception("Alamat email tidak boleh kosong."))
+            return Result.failure(UserMessage("Alamat email tidak boleh kosong."))
         }
         if (!android.util.Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
-            return Result.failure(Exception("Format email tidak valid. Masukkan alamat email yang benar."))
+            return Result.failure(UserMessage("Periksa kembali alamat email."))
         }
 
         return try {
@@ -159,34 +160,20 @@ class AuthRepository(
             val isRegistered = !firestoreDocsLower.isEmpty || !signInMethods.isNullOrEmpty() || isAdmin
 
             if (!isRegistered) {
-                return Result.failure(Exception("Email belum terdaftar. Silakan daftar akun baru terlebih dahulu."))
+                return Result.failure(UserMessage("Email belum terdaftar."))
             }
 
             // 3. Kirim link reset password ke email pengguna
             auth.sendPasswordResetEmail(trimmedEmail).await()
             Result.success("Tautan untuk mengubah kata sandi telah dikirim ke $trimmedEmail. Silakan periksa inbox atau folder spam Gmail Anda.")
         } catch (e: Exception) {
-            val msg = e.localizedMessage ?: e.message ?: ""
-            val friendlyMsg = when {
-                msg.contains("no user record", ignoreCase = true) ||
-                msg.contains("user-not-found", ignoreCase = true) ||
-                msg.contains("belum terdaftar", ignoreCase = true) ->
-                    "Email belum terdaftar. Silakan daftar akun baru terlebih dahulu."
-                msg.contains("badly formatted", ignoreCase = true) ||
-                msg.contains("invalid-email", ignoreCase = true) ->
-                    "Format email tidak valid. Pastikan alamat email sudah benar."
-                msg.contains("network error", ignoreCase = true) ||
-                msg.contains("timeout", ignoreCase = true) ->
-                    "Gagal terhubung ke internet. Periksa koneksi data atau Wi-Fi Anda."
-                else -> msg
-            }
-            Result.failure(Exception(friendlyMsg))
+            Result.failure(e)
         }
     }
 
     suspend fun resendVerificationEmail(): Result<String> {
         return try {
-            val user = auth.currentUser ?: throw Exception("Pengguna belum login.")
+            val user = auth.currentUser ?: throw UserMessage("Silakan masuk kembali.")
             user.sendEmailVerification().await()
             Result.success("Email verifikasi telah dikirim ulang ke ${user.email}.")
         } catch (e: Exception) {
@@ -216,7 +203,7 @@ class AuthRepository(
             val doc = firestore.collection(Constants.COLLECTION_USERS).document(userId).get().await()
             val user = if (doc.exists()) User.fromSnapshot(doc) else if (current?.uid == userId) {
                 User(id = userId, nama = current.displayName.orEmpty(), email = current.email.orEmpty())
-            } else throw Exception("Data profil tidak ditemukan.")
+            } else throw UserMessage("Data profil tidak ditemukan.")
 
             val finalUser = if (EpustakaApi.protectedBuild && current?.uid == userId) {
                 val admin = current.getIdToken(false).await().claims["admin"] == true
@@ -229,7 +216,7 @@ class AuthRepository(
 
             Result.success(finalUser)
         } catch (e: Exception) {
-            Result.failure(Exception(Constants.translateError(e)))
+            Result.failure(e)
         }
     }
 
@@ -252,7 +239,7 @@ class AuthRepository(
 
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal memperbarui nama profil: ${Constants.translateError(e)}"))
+            Result.failure(e)
         }
     }
 
@@ -275,7 +262,7 @@ class AuthRepository(
 
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal memperbarui foto profil: ${Constants.translateError(e)}"))
+            Result.failure(e)
         }
     }
 

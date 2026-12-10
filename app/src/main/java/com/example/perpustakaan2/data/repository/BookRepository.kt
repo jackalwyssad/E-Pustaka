@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.data.repository
 
+import com.example.perpustakaan2.util.UserMessage
 import android.content.Context
 import android.net.Uri
 import com.example.perpustakaan2.data.model.Book
@@ -51,7 +52,7 @@ class BookRepository(
             val doc = booksCollection.document(bookId).get().await()
             val book = if (doc.exists()) Book.fromSnapshot(doc)
                 else DummyData.sampleBooks.find { it.id == bookId }
-                ?: throw Exception("Buku tidak ditemukan")
+                ?: throw UserMessage("Buku tidak ditemukan")
             Result.success(book)
         } catch (e: Exception) {
             val dummy = DummyData.sampleBooks.find { it.id == bookId }
@@ -95,7 +96,7 @@ class BookRepository(
                 FileOutputStream(localFile).use { output ->
                     input.copyTo(output)
                 }
-            } ?: throw Exception("Gagal membaca berkas dari galeri/penyimpanan HP.")
+            } ?: throw UserMessage("Berkas tidak bisa dibuka. Pilih berkas lain.")
             Result.success("file://${localFile.absolutePath}")
         } catch (localError: Exception) {
             Result.failure(localError)
@@ -265,7 +266,7 @@ class BookRepository(
             }
 
             if (!hasBorrowed) {
-                return Result.failure(Exception("Hanya pembaca yang pernah meminjam buku atau menggunakan Sesi Kilat yang dapat memberikan ulasan."))
+                return Result.failure(UserMessage("Pinjam buku atau gunakan Baca Kilat sebelum memberi ulasan."))
             }
 
             val reviewRef = reviewsCollection.document()
@@ -273,7 +274,7 @@ class BookRepository(
             recalculateBookRating(review.bookId)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal mengirim ulasan: ${Constants.translateError(e)}"))
+            Result.failure(e)
         }
     }
 
@@ -282,11 +283,11 @@ class BookRepository(
             val reviewRef = reviewsCollection.document(reviewId)
             val doc = reviewRef.get().await()
             if (!doc.exists()) {
-                return Result.failure(Exception("Ulasan tidak ditemukan."))
+                return Result.failure(UserMessage("Ulasan tidak ditemukan."))
             }
             val authorId = doc.getString("userId") ?: ""
             if (authorId != userId) {
-                return Result.failure(Exception("Anda hanya dapat mengedit ulasan milik Anda sendiri."))
+                return Result.failure(UserMessage("Anda hanya bisa mengubah ulasan sendiri."))
             }
 
             reviewRef.update(mapOf(
@@ -298,7 +299,7 @@ class BookRepository(
             recalculateBookRating(bookId)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal memperbarui ulasan: ${Constants.translateError(e)}"))
+            Result.failure(e)
         }
     }
 
@@ -307,18 +308,18 @@ class BookRepository(
             val reviewRef = reviewsCollection.document(reviewId)
             val doc = reviewRef.get().await()
             if (!doc.exists()) {
-                return Result.failure(Exception("Ulasan tidak ditemukan."))
+                return Result.failure(UserMessage("Ulasan tidak ditemukan."))
             }
             val authorId = doc.getString("userId") ?: ""
             if (authorId != userId) {
-                return Result.failure(Exception("Anda hanya dapat menghapus ulasan milik Anda sendiri."))
+                return Result.failure(UserMessage("Anda hanya bisa menghapus ulasan sendiri."))
             }
 
             reviewRef.delete().await()
             recalculateBookRating(bookId)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal menghapus ulasan: ${Constants.translateError(e)}"))
+            Result.failure(e)
         }
     }
 

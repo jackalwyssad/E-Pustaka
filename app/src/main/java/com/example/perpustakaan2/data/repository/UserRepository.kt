@@ -32,7 +32,7 @@ class UserRepository(
             usersCollection.document(userId).update("role", newRole).await()
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal mengubah peran pengguna: ${e.localizedMessage ?: e.message}"))
+            Result.failure(e)
         }
     }
 }

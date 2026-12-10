@@ -1,5 +1,7 @@
 package com.example.perpustakaan2.ui
 
+import com.example.perpustakaan2.util.Constants
+import com.example.perpustakaan2.util.UserMessage
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -278,15 +280,16 @@ class AddEditBookActivity : AppCompatActivity() {
                 binding.ivCoverPreview.load(localFile)
 
                 val uploadRes = CloudUploader.uploadFile(localFile, "image/jpeg")
-                var firebaseErr: String? = null
                 val finalUrl = uploadRes.getOrElse {
                     try {
                         val fileName = "cover_${UUID.randomUUID()}.jpg"
                         val storageRef = FirebaseStorage.getInstance().reference.child("covers/$fileName")
                         storageRef.putFile(Uri.fromFile(localFile)).await()
                         storageRef.downloadUrl.await().toString()
-                    } catch (fbEx: Exception) {
-                        firebaseErr = fbEx.message ?: fbEx.javaClass.simpleName
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        android.util.Log.w("AddEditBookActivity", "Cadangan unggahan gagal: ${error.javaClass.simpleName}")
                         null
                     }
                 }
@@ -302,17 +305,17 @@ class AddEditBookActivity : AppCompatActivity() {
                     Toast.makeText(this@AddEditBookActivity, "Foto sampul berhasil diunggah!", Toast.LENGTH_SHORT).show()
                 } else {
                     restoreCoverPreview()
-                    val cloudErr = uploadRes.exceptionOrNull()?.message ?: "Tidak diketahui"
-                    val fbDetail = firebaseErr ?: "Tidak tersedia"
                     AlertDialog.Builder(this@AddEditBookActivity)
                         .setTitle("Gagal Mengunggah Sampul")
-                        .setMessage("Sampul tidak dapat diunggah ke Cloud.\n\n• Cloud: $cloudErr\n• Firebase Storage: $fbDetail\n\nPeriksa koneksi internet Anda atau tempelkan URL gambar online (https://) langsung pada kolom URL.")
+                        .setMessage("Coba lagi nanti.")
                         .setPositiveButton("Mengerti", null)
                         .show()
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 restoreCoverPreview()
-                Toast.makeText(this@AddEditBookActivity, "Gagal memproses gambar: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@AddEditBookActivity, Constants.translateError(e, "Sampul gagal disiapkan. Pilih gambar lain."), Toast.LENGTH_LONG).show()
             } finally {
                 localFile.delete()
                 setUploadProgress(false)
@@ -333,7 +336,7 @@ class AddEditBookActivity : AppCompatActivity() {
 
     private fun copyUriToFile(uri: Uri, targetFile: File) {
         val inputStream = contentResolver.openInputStream(uri)
-            ?: throw IOException("Tidak dapat membuka berkas dari penyedia file (InputStream null). Coba pilih berkas dari penyimpanan lokal.")
+            ?: throw UserMessage("Berkas tidak bisa dibuka. Pilih berkas lain.")
         var totalBytes = 0L
         inputStream.use { input ->
             FileOutputStream(targetFile).use { output ->
@@ -349,7 +352,7 @@ class AddEditBookActivity : AppCompatActivity() {
         }
         if (totalBytes <= 0L || !targetFile.exists() || targetFile.length() <= 0L) {
             targetFile.delete()
-            throw IOException("Berkas yang dipilih kosong (0 byte).")
+            throw UserMessage("Berkas kosong. Pilih berkas lain.")
         }
     }
 
@@ -431,7 +434,7 @@ class AddEditBookActivity : AppCompatActivity() {
             }
 
             val decoded = bitmap
-                ?: throw IOException("Format gambar tidak didukung atau berkas rusak. Gunakan JPG, PNG, atau WebP.")
+                ?: throw UserMessage("Gambar tidak bisa dibuka. Pilih gambar JPG, PNG, atau WebP lain.")
 
             val ratio = minOf(maxDim.toFloat() / decoded.width, maxDim.toFloat() / decoded.height, 1f)
             val scaled = if (ratio < 1f) {
@@ -482,10 +485,10 @@ class AddEditBookActivity : AppCompatActivity() {
                     val detectedPages = withContext(Dispatchers.IO) {
                         copyUriToFile(uri, localFile)
                         if (!isValidPdfHeader(localFile)) {
-                            throw IOException("Berkas yang dipilih bukan dokumen PDF yang valid.")
+                            throw UserMessage("PDF tidak bisa dibuka. Pilih berkas lain.")
                         }
                         if (localFile.length() > 30L * 1024L * 1024L) {
-                            throw IOException("Ukuran file PDF maksimal 30 MB.")
+                            throw UserMessage("Ukuran PDF maksimal 30 MB.")
                         }
                         PdfRendererHelper.countPagesInLocalFile(localFile)
                     }
@@ -511,7 +514,7 @@ class AddEditBookActivity : AppCompatActivity() {
                     Toast.makeText(this@AddEditBookActivity, "File PDF siap diterbitkan saat buku disimpan.", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
                     localFile.delete()
-                    Toast.makeText(this@AddEditBookActivity, "Gagal memproses PDF: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@AddEditBookActivity, Constants.translateError(e, "PDF gagal disiapkan. Pilih berkas lain."), Toast.LENGTH_LONG).show()
                 } finally {
                     setUploadProgress(false)
                 }
@@ -526,7 +529,7 @@ class AddEditBookActivity : AppCompatActivity() {
                 val detectedPages = withContext(Dispatchers.IO) {
                     copyUriToFile(uri, localFile)
                     if (!isValidPdfHeader(localFile)) {
-                        throw IOException("Berkas yang dipilih bukan dokumen PDF yang valid.")
+                        throw UserMessage("PDF tidak bisa dibuka. Pilih berkas lain.")
                     }
                     PdfRendererHelper.countPagesInLocalFile(localFile)
                 }
@@ -538,15 +541,16 @@ class AddEditBookActivity : AppCompatActivity() {
                 }
 
                 val uploadRes = CloudUploader.uploadFile(localFile, "application/pdf")
-                var firebaseErr: String? = null
                 val finalUrl = uploadRes.getOrElse {
                     try {
                         val fileName = "doc_${UUID.randomUUID()}.pdf"
                         val storageRef = FirebaseStorage.getInstance().reference.child("books/$fileName")
                         storageRef.putFile(Uri.fromFile(localFile)).await()
                         storageRef.downloadUrl.await().toString()
-                    } catch (fbEx: Exception) {
-                        firebaseErr = fbEx.message ?: fbEx.javaClass.simpleName
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        android.util.Log.w("AddEditBookActivity", "Cadangan unggahan gagal: ${error.javaClass.simpleName}")
                         null
                     }
                 }
@@ -560,16 +564,16 @@ class AddEditBookActivity : AppCompatActivity() {
                     binding.tvPdfStatus.text = "Dokumen Cloud: Berhasil terpasang"
                     Toast.makeText(this@AddEditBookActivity, "File PDF berhasil diunggah ke Cloud!", Toast.LENGTH_SHORT).show()
                 } else {
-                    val cloudErr = uploadRes.exceptionOrNull()?.message ?: "Tidak diketahui"
-                    val fbDetail = firebaseErr ?: "Tidak tersedia"
                     AlertDialog.Builder(this@AddEditBookActivity)
                         .setTitle("Gagal Mengunggah PDF")
-                        .setMessage("Berkas PDF tidak dapat diunggah ke Cloud.\n\n• Cloud: $cloudErr\n• Firebase Storage: $fbDetail\n\nPeriksa koneksi internet Anda atau tempelkan link PDF online (https://) / Google Drive langsung pada kolom URL.")
+                        .setMessage("Coba lagi nanti.")
                         .setPositiveButton("Mengerti", null)
                         .show()
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                Toast.makeText(this@AddEditBookActivity, "Gagal memproses PDF: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@AddEditBookActivity, Constants.translateError(e, "PDF gagal disiapkan. Pilih berkas lain."), Toast.LENGTH_LONG).show()
             } finally {
                 localFile.delete()
                 setUploadProgress(false)
@@ -679,9 +683,9 @@ class AddEditBookActivity : AppCompatActivity() {
                             throw e
                         } catch (e: Exception) {
                             AlertDialog.Builder(this@AddEditBookActivity)
-                                .setTitle("Katalog Tersimpan, PDF Gagal Diunggah")
+                                .setTitle("PDF belum diterbitkan")
                                 .setMessage(
-                                    "Data buku sudah tersimpan, tetapi penerbitan PDF ke server gagal:\n\n${e.message ?: "Server tidak merespons."}\n\nPastikan server lokal / backend sedang berjalan, lalu tekan Simpan lagi untuk mencoba ulang."
+                                    "Buku tersimpan. ${Constants.translateError(e, "PDF belum bisa diterbitkan. Tekan Simpan untuk mencoba lagi.")}"
                                 )
                                 .setPositiveButton("Mengerti", null)
                                 .show()
@@ -696,7 +700,7 @@ class AddEditBookActivity : AppCompatActivity() {
                 },
                 onFailure = { e ->
                     binding.btnSaveBook.isEnabled = true
-                    Toast.makeText(this@AddEditBookActivity, "Gagal menyimpan buku: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@AddEditBookActivity, Constants.translateError(e, "Buku gagal disimpan. Coba lagi."), Toast.LENGTH_LONG).show()
                 }
             )
         }

@@ -139,7 +139,7 @@ class BookDetailActivity : AppCompatActivity() {
                                 onFailure = { e ->
                                     Toast.makeText(
                                         this@BookDetailActivity,
-                                        "Gagal: ${e.message}",
+                                        Constants.translateError(e, "Favorit gagal diperbarui. Coba lagi."),
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
@@ -181,7 +181,7 @@ class BookDetailActivity : AppCompatActivity() {
                                 updateLoanAndQueueUI()
                             },
                             onFailure = { e ->
-                                Toast.makeText(this@BookDetailActivity, "Gagal mengembalikan buku: ${e.message}", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Buku gagal dikembalikan. Coba lagi."), Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
@@ -213,7 +213,7 @@ class BookDetailActivity : AppCompatActivity() {
                                 refreshBook()
                             },
                             onFailure = { e ->
-                                Toast.makeText(this@BookDetailActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Sesi Baca Kilat gagal dimulai. Coba lagi."), Toast.LENGTH_LONG).show()
                             }
                         )
                     } else {
@@ -234,7 +234,7 @@ class BookDetailActivity : AppCompatActivity() {
                                 refreshBook()
                             },
                             onFailure = { e ->
-                                Toast.makeText(this@BookDetailActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Gagal masuk antrean Baca Kilat. Coba lagi."), Toast.LENGTH_LONG).show()
                             }
                         )
                     }
@@ -263,7 +263,7 @@ class BookDetailActivity : AppCompatActivity() {
                                 refreshBook()
                             },
                             onFailure = { e ->
-                                Toast.makeText(this@BookDetailActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Buku gagal dipinjam. Coba lagi."), Toast.LENGTH_LONG).show()
                             }
                         )
                     } finally {
@@ -289,7 +289,7 @@ class BookDetailActivity : AppCompatActivity() {
                                 refreshBook()
                             },
                             onFailure = { e ->
-                                Toast.makeText(this@BookDetailActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Gagal masuk antrean peminjaman. Coba lagi."), Toast.LENGTH_LONG).show()
                             }
                         )
                     } finally {
@@ -313,7 +313,7 @@ class BookDetailActivity : AppCompatActivity() {
                             refreshBook()
                         },
                         onFailure = { e ->
-                            Toast.makeText(this@BookDetailActivity, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Antrean gagal dibatalkan. Coba lagi."), Toast.LENGTH_SHORT).show()
                         }
                     )
                 } finally {
@@ -632,7 +632,7 @@ class BookDetailActivity : AppCompatActivity() {
                             refreshBook()
                         },
                         onFailure = { e ->
-                            Toast.makeText(this@BookDetailActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Ulasan gagal disimpan. Coba lagi."), Toast.LENGTH_LONG).show()
                         }
                     )
                 }
@@ -655,7 +655,7 @@ class BookDetailActivity : AppCompatActivity() {
                             refreshBook()
                         },
                         onFailure = { e ->
-                            Toast.makeText(this@BookDetailActivity, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Ulasan gagal dihapus. Coba lagi."), Toast.LENGTH_SHORT).show()
                         }
                     )
                 }

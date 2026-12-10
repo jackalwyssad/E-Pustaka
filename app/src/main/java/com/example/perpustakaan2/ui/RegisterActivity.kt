@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.ui
 
+import com.example.perpustakaan2.util.Constants
 import android.os.Bundle
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -66,7 +67,7 @@ class RegisterActivity : AppCompatActivity() {
                             .show()
                     },
                     onFailure = { e ->
-                        Toast.makeText(this@RegisterActivity, "Pendaftaran gagal: ${e.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@RegisterActivity, Constants.translateError(e, "Pendaftaran gagal. Coba lagi."), Toast.LENGTH_LONG).show()
                     }
                 )
             }

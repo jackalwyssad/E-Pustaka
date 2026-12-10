@@ -51,7 +51,7 @@ class LoginActivity : AppCompatActivity() {
                         finish()
                     },
                     onFailure = { e ->
-                        val msg = e.message ?: "Email atau kata sandi salah."
+                        val msg = Constants.translateError(e, "Belum bisa masuk. Coba lagi.")
                         Toast.makeText(this@LoginActivity, msg, Toast.LENGTH_LONG).show()
                     }
                 )
@@ -117,7 +117,7 @@ class LoginActivity : AppCompatActivity() {
                                 .show()
                         },
                         onFailure = { e ->
-                            val errorMsg = e.localizedMessage ?: e.message ?: "Terjadi kesalahan"
+                            val errorMsg = Constants.translateError(e, "Tautan penggantian sandi gagal dikirim. Coba lagi.")
                             dialogBinding.tilForgotEmail.error = errorMsg
                             Toast.makeText(this@LoginActivity, errorMsg, Toast.LENGTH_LONG).show()
                         }

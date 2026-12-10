@@ -671,11 +671,7 @@ class AdminReportsActivity : AppCompatActivity() {
     }
 
     private fun reportSheet(type: ReportType, report: JSONObject, first: String, last: String): ReportSheet {
-        val summary = mutableListOf<List<Any?>>(
-            listOf("Periode (WIB)", "$first sampai $last"),
-            listOf("Indikator", "Nilai")
-        )
-        if (report.optString("mode") == "sandbox") summary.add(1, listOf("Mode", "Simulasi"))
+        val summary = mutableListOf<List<Any?>>()
         val items = report.getJSONArray("metrics")
         repeat(items.length()) { index ->
             val item = items.getJSONObject(index)
@@ -683,16 +679,32 @@ class AdminReportsActivity : AppCompatActivity() {
             val value = if (item.isNull("value")) "Belum tersedia" else item.getLong("value")
             summary.add(listOf(label, value))
         }
+        val modeNote = when {
+            type != ReportType.PLUS -> null
+            report.optString("mode") == "sandbox" -> "Mode: Simulasi"
+            else -> "Mode: Live"
+        }
+        val subtitle = listOfNotNull(
+            "Periode (WIB): $first s.d. $last",
+            modeNote,
+            "Dicetak: ${timeWib(System.currentTimeMillis())}"
+        ).joinToString("   •   ")
         val rows = report.getJSONArray("rows")
         return ReportSheet(
-            type.label,
-            summary,
-            report.getJSONArray("columns").strings(),
-            (0 until rows.length()).map { index ->
+            name = type.label,
+            summary = summary,
+            columns = report.getJSONArray("columns").strings(),
+            rows = (0 until rows.length()).map { index ->
                 rows.getJSONArray(index).strings().mapIndexed { column, value ->
                     if (column in type.numericColumns) value.toLongOrNull() ?: value else value
                 }
-            }
+            },
+            title = "E-PUSTAKA  —  LAPORAN ${type.label.uppercase(indonesia)}",
+            subtitle = subtitle,
+            detailTitle = type.detailTitle,
+            currencyColumns = type.currencyColumns,
+            statusColumns = type.statusColumns,
+            centerColumns = type.centerColumns
         )
     }
 
@@ -739,8 +751,32 @@ class AdminReportsActivity : AppCompatActivity() {
     private fun calendar(): Calendar = Calendar.getInstance(jakarta, indonesia)
     private fun JSONArray.strings(): List<String> = (0 until length()).map { optString(it) }
 
-    private enum class ReportType(val key: String, val label: String, val numericColumns: Set<Int>) {
-        LIBRARY("library", "Perpustakaan", setOf(2)),
-        PLUS("plus", "Langganan & Bayar", setOf(3, 4))
+    private enum class ReportType(
+        val key: String,
+        val label: String,
+        val detailTitle: String,
+        val numericColumns: Set<Int>,
+        val currencyColumns: Set<Int>,
+        val statusColumns: Set<Int>,
+        val centerColumns: Set<Int>
+    ) {
+        LIBRARY(
+            key = "library",
+            label = "Perpustakaan",
+            detailTitle = "RINCIAN AKTIVITAS BUKU",
+            numericColumns = setOf(2),
+            currencyColumns = emptySet(),
+            statusColumns = setOf(1),
+            centerColumns = setOf(1)
+        ),
+        PLUS(
+            key = "plus",
+            label = "Langganan & Bayar",
+            detailTitle = "RINCIAN TRANSAKSI QRIS & LANGGANAN",
+            numericColumns = setOf(3, 4),
+            currencyColumns = setOf(3, 4),
+            statusColumns = setOf(5),
+            centerColumns = setOf(5, 6, 7, 8)
+        )
     }
 }

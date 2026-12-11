@@ -128,7 +128,7 @@
                 android:layout_height="wrap_content"
                 android:lineSpacingExtra="2dp"
                 android:padding="12dp"
-                android:text="Pastikan dana sesuai nominal di atas sudah benar-benar masuk ke GoPay Merchant. Gunakan fitur ini jika notifikasi otomatis terlewat. E-Pustaka Plus pengguna akan langsung aktif 30 hari."
+                android:text="Pastikan dana sesuai nominal di atas sudah benar-benar masuk ke mutasi merchant QRIS. Gunakan fitur ini jika notifikasi otomatis terlewat. E-Pustaka Plus pengguna akan langsung aktif 30 hari."
                 android:textColor="@color/primary_dark"
                 android:textSize="12sp" />
         </com.google.android.material.card.MaterialCardView>

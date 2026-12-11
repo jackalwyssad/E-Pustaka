@@ -36,7 +36,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Cocokkan foto bukti transfer dengan saldo masuk GoPay Merchant"
+                    android:text="Cocokkan foto bukti transfer dengan saldo masuk di mutasi merchant QRIS"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>

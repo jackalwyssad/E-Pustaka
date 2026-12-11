@@ -3,15 +3,18 @@
 package com.example.perpustakaan2.ui
 
 import com.example.perpustakaan2.util.Constants
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -79,9 +82,12 @@ class PlusActivity : AppCompatActivity() {
     private var proofDialogBinding: DialogUploadProofBinding? = null
     private var selectedProofUri: Uri? = null
 
-    // Launcher pemilih foto dari galeri untuk pratinjau bukti bayar di dialog
-    private val pickProofImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    // Launcher pemilih foto dari galeri memakai OpenDocument agar konsisten di semua perangkat Android
+    private val pickProofImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: Exception) {}
         selectedProofUri = uri
         val dialogBinding = proofDialogBinding ?: return@registerForActivityResult
         dialogBinding.tvUploadProofError.visibility = View.GONE
@@ -649,8 +655,8 @@ class PlusActivity : AppCompatActivity() {
 
         dialogBinding.btnCloseUploadProof.setOnClickListener { dialog.dismiss() }
         dialogBinding.btnCancelUploadProof.setOnClickListener { dialog.dismiss() }
-        dialogBinding.cardProofPreview.setOnClickListener { pickProofImage.launch("image/*") }
-        dialogBinding.btnPickProofImage.setOnClickListener { pickProofImage.launch("image/*") }
+        dialogBinding.cardProofPreview.setOnClickListener { pickProofImage.launch(arrayOf("image/*")) }
+        dialogBinding.btnPickProofImage.setOnClickListener { pickProofImage.launch(arrayOf("image/*")) }
 
         dialogBinding.btnSubmitUploadProof.setOnClickListener {
             val uri = selectedProofUri
@@ -697,20 +703,41 @@ class PlusActivity : AppCompatActivity() {
 
     // Perkecil dimensi gambar ke maksimal 1280px dan kompres ke JPEG kualitas 82 sebelum diunggah ke server.
     private fun compressUriToJpeg(uri: Uri): ByteArray {
-        val raw = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw IllegalStateException("Foto tidak dapat dibaca.")
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
-        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Berkas bukan gambar yang valid." }
-
         val maxSide = 1280
-        var sample = 1
-        while (bounds.outWidth / sample > maxSide * 2 || bounds.outHeight / sample > maxSide * 2) {
-            sample *= 2
-        }
-        val decoded = BitmapFactory.decodeByteArray(
-            raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = sample }
-        ) ?: throw IllegalStateException("Foto tidak dapat diproses.")
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        } ?: throw IllegalStateException("Foto tidak dapat dibaca.")
+
+        val decoded = if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+            var sample = 1
+            while (bounds.outWidth / sample > maxSide * 2 || bounds.outHeight / sample > maxSide * 2) {
+                sample *= 2
+            }
+            contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(
+                    stream,
+                    null,
+                    BitmapFactory.Options().apply { inSampleSize = sample }
+                )
+            }
+        } else {
+            null
+        } ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val longest = maxOf(info.size.width, info.size.height)
+                if (longest > maxSide) {
+                    val scale = maxSide.toFloat() / longest.toFloat()
+                    decoder.setTargetSize(
+                        (info.size.width * scale).toInt().coerceAtLeast(1),
+                        (info.size.height * scale).toInt().coerceAtLeast(1)
+                    )
+                }
+            }
+        } else {
+            null
+        } ?: throw IllegalStateException("Berkas gambar tidak dapat diproses.")
 
         val finalBitmap = try {
             val longest = maxOf(decoded.width, decoded.height)

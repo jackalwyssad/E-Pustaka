@@ -25,12 +25,12 @@ import com.example.perpustakaan2.data.repository.EpustakaApi
 import com.example.perpustakaan2.data.repository.localLibraryReport
 import com.example.perpustakaan2.databinding.ActivityAdminReportsBinding
 import com.example.perpustakaan2.databinding.DialogExportExcelBinding
+import com.example.perpustakaan2.databinding.DialogManualConfirmBinding
+import com.example.perpustakaan2.databinding.DialogRejectProofBinding
 import com.example.perpustakaan2.databinding.DialogVerifyProofBinding
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -793,67 +793,81 @@ class AdminReportsActivity : AppCompatActivity() {
 
     // Minta alasan penolakan bukti bayar dari admin lalu kirim ke endpoint reject-proof.
     private fun showRejectProofReasonDialog(orderId: String, onRejected: () -> Unit) {
-        val wrapper = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(4))
-        }
-        val inputLayout = TextInputLayout(this).apply {
-            hint = "Alasan penolakan (mis. nominal tidak sesuai / buram)"
-        }
-        val editText = TextInputEditText(this).apply {
-            maxLines = 3
-            setTextColor(getColor(R.color.text_primary))
-        }
-        inputLayout.addView(editText)
-        wrapper.addView(inputLayout)
+        val dialogBinding = DialogRejectProofBinding.inflate(layoutInflater)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(dialogBinding.root)
+            .create()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Tolak Bukti Pembayaran")
-            .setView(wrapper)
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Tolak Bukti") { _, _ ->
-                val reason = editText.text?.toString()?.trim().orEmpty()
-                lifecycleScope.launch {
-                    try {
-                        api.post("/admin/plus/order/$orderId/reject-proof", JSONObject().put("reason", reason))
-                        toast("Bukti ditolak. Pengguna dapat mengunggah ulang bukti yang sesuai.")
-                        onRejected()
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        toast(Constants.translateError(error, "Gagal menolak bukti pembayaran."))
-                    }
+        dialogBinding.btnCloseRejectProof.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnCancelRejectProof.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnSubmitRejectProof.setOnClickListener {
+            val reason = dialogBinding.etRejectProofReason.text?.toString()?.trim().orEmpty()
+            dialogBinding.tvRejectProofError.visibility = View.GONE
+            dialogBinding.btnSubmitRejectProof.isEnabled = false
+            dialogBinding.btnCancelRejectProof.isEnabled = false
+            dialogBinding.btnSubmitRejectProof.text = "Memproses..."
+            lifecycleScope.launch {
+                try {
+                    api.post("/admin/plus/order/$orderId/reject-proof", JSONObject().put("reason", reason))
+                    dialog.dismiss()
+                    toast("Bukti ditolak. Pengguna dapat mengunggah ulang bukti yang sesuai.")
+                    onRejected()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    dialogBinding.tvRejectProofError.text =
+                        Constants.translateError(error, "Gagal menolak bukti pembayaran.")
+                    dialogBinding.tvRejectProofError.visibility = View.VISIBLE
+                    dialogBinding.btnSubmitRejectProof.isEnabled = true
+                    dialogBinding.btnCancelRejectProof.isEnabled = true
+                    dialogBinding.btnSubmitRejectProof.text = "Tolak Bukti"
                 }
             }
-            .show()
+        }
+        dialog.show()
     }
 
     // Konfirmasi pelunasan manual tanpa foto bukti jika notifikasi pembayaran otomatis terlewat.
     private fun showManualConfirmDialog(orderId: String, accountId: String, amount: Long) {
+        val dialogBinding = DialogManualConfirmBinding.inflate(layoutInflater)
         val amountLabel = if (amount > 0L) rupiah(amount) else "-"
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Konfirmasi Pembayaran Manual")
-            .setMessage(
-                "Pastikan dana sebesar $amountLabel sudah benar-benar masuk ke GoPay Merchant.\n\n" +
-                    "Pesanan: $orderId\n" +
-                    "Akun: $accountId\n\n" +
-                    "Gunakan ini jika notifikasi HP pendamping APIQris terlewat. E-Pustaka Plus pengguna akan langsung aktif 30 hari."
-            )
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Ya, Tandai Lunas") { _, _ ->
-                lifecycleScope.launch {
-                    try {
-                        api.post("/admin/plus/order/$orderId/confirm", JSONObject())
-                        toast("Pembayaran dikonfirmasi lunas & E-Pustaka Plus aktif.")
-                        load()
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        toast(Constants.translateError(error, "Gagal mengonfirmasi pembayaran."))
-                    }
+        dialogBinding.tvManualConfirmAmount.text = amountLabel
+        dialogBinding.tvManualConfirmOrderId.text = "Pesanan: $orderId"
+        dialogBinding.tvManualConfirmAccountId.text = "Akun: $accountId"
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(dialogBinding.root)
+            .create()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        dialogBinding.btnCloseManualConfirm.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnCancelManualConfirm.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnSubmitManualConfirm.setOnClickListener {
+            dialogBinding.tvManualConfirmError.visibility = View.GONE
+            dialogBinding.btnSubmitManualConfirm.isEnabled = false
+            dialogBinding.btnCancelManualConfirm.isEnabled = false
+            dialogBinding.btnSubmitManualConfirm.text = "Memproses..."
+            lifecycleScope.launch {
+                try {
+                    api.post("/admin/plus/order/$orderId/confirm", JSONObject())
+                    dialog.dismiss()
+                    toast("Pembayaran dikonfirmasi lunas & E-Pustaka Plus aktif.")
+                    load()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    val message = Constants.translateError(error, "Gagal mengonfirmasi pembayaran.")
+                    dialogBinding.tvManualConfirmError.text = message
+                    dialogBinding.tvManualConfirmError.visibility = View.VISIBLE
+                    dialogBinding.btnSubmitManualConfirm.isEnabled = true
+                    dialogBinding.btnCancelManualConfirm.isEnabled = true
+                    dialogBinding.btnSubmitManualConfirm.text = "Ya, Tandai Lunas"
+                    toast(message)
                 }
             }
-            .show()
+        }
+        dialog.show()
     }
 
     // Ubah baris laporan yang sedang tampil jadi format CSV lalu buka picker simpan dokumen.

@@ -351,6 +351,20 @@ test('user can upload payment proof JPEG and admin can view, reject, or confirm 
   });
   assert.equal(confirm.status, 200);
   assert.equal((await confirm.json()).status, 'paid');
+
+  // Admin stays blocked from member checkout routes, while unknown routes return 404 (not misleading 403)
+  const adminOrder = await fetch(`${base}/plus/order`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expectedPrice: 2000 })
+  });
+  assert.equal(adminOrder.status, 403);
+  const unknownRoute = await fetch(`${base}/admin/unknown-route`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin', 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  assert.equal(unknownRoute.status, 404);
 });
 
 class MemoryDb {

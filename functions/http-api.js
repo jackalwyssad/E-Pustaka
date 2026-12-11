@@ -117,13 +117,14 @@ export function createApiHandler({
         return res.json(displayed ? { show: false } : { show, price: state.price });
       }
       // Endpoint checkout dan cek status order QRIS (khusus akun non-admin)
-      if (user.admin === true) return res.sendStatus(403);
       if (path === '/plus/order' && req.method === 'POST') {
+        if (user.admin === true) return res.sendStatus(403);
         const order = await payments.create(user.uid, req.body?.expectedPrice);
         return order ? res.json(order) : res.status(503).json({ message: 'Pembayaran QRIS belum aktif.' });
       }
       const orderId = /^\/plus\/order\/(ep-[\da-f-]{36})$/.exec(path)?.[1];
       if (orderId && req.method === 'GET') {
+        if (user.admin === true) return res.sendStatus(403);
         const order = await payments.reconcile(orderId, user.uid, false, req.query.manual === '1');
         return order ? res.json(order) : res.sendStatus(404);
       }

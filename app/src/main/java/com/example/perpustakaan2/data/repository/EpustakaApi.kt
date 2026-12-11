@@ -191,7 +191,8 @@ private fun apiMessage(status: Int, message: String?, fallback: String): String 
         401 -> "Silakan masuk kembali."
         403 -> "Anda tidak memiliki akses untuk tindakan ini."
         404 -> "Data tidak ditemukan."
-        413 -> "Ukuran PDF maksimal 30 MB."
+        405 -> "Fitur ini belum aktif di server. Pastikan pembaruan server sudah selesai di-deploy."
+        413 -> "Ukuran berkas melebihi batas yang diizinkan."
         429 -> "Terlalu banyak percobaan. Coba lagi nanti."
         else -> fallback
     }

@@ -38,6 +38,12 @@ export function createApiHandler({ db, verifyIdToken, openPage, createPayments, 
           ? await payments.setPrice(req.body?.price, user.uid)
           : await payments.pricing());
       }
+      const confirmOrderId = /^\/admin\/plus\/order\/(ep-[\da-f-]{36})\/confirm$/.exec(path)?.[1];
+      if (confirmOrderId && req.method === 'POST') {
+        if (user.admin !== true) return res.status(403).json({ message: 'Konfirmasi pembayaran hanya tersedia untuk admin.' });
+        const confirmed = await payments.confirmManual(confirmOrderId, user.uid);
+        return confirmed ? res.json(confirmed) : res.status(404).json({ message: 'Pesanan tidak ditemukan.' });
+      }
       if (path === '/reports' && req.method === 'GET') {
         if (user.admin !== true) return res.status(403).json({ message: 'Laporan hanya tersedia untuk admin.' });
         return res.json(await adminReport(db, req.query, Date.now(), payments.mode));

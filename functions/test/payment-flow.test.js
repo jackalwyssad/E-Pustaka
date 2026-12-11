@@ -224,6 +224,30 @@ test('admin price changes reach new promos and orders while open orders keep the
   assert.equal((await call('/plus/order', 'new-reader', { expectedPrice: 1000 })).status, 409);
   assert.equal((await (await call('/plus/order', 'new-reader', { expectedPrice: 90_000 })).json()).amount, 90_000);
   assert.equal((await paymentService(db, { ...provider, mode: 'sandbox' }, 1000).state('reader')).price, 1000);
+
+  // Admin manual confirmation activates Plus once and rejects non-admin callers
+  const pending = await (await call('/plus/order', 'manual-reader', { expectedPrice: 90_000 })).json();
+  assert.equal(pending.status, 'pending');
+  assert.equal((await call(`/admin/plus/order/${pending.id}/confirm`, 'manual-reader', {})).status, 403);
+  const confirmed = await call(`/admin/plus/order/${pending.id}/confirm`, 'admin', {});
+  assert.equal(confirmed.status, 200);
+  const confirmedBody = await confirmed.json();
+  assert.equal(confirmedBody.status, 'paid');
+  const firstEndsAt = db.values.get('liveMemberships/manual-reader').endsAt;
+  assert.equal(firstEndsAt - db.values.get('liveMemberships/manual-reader').startsAt, PERIOD);
+  assert.equal(db.values.get(`paymentOrders/${pending.id}`).confirmedManually, true);
+  assert.equal(db.values.get(`paymentOrders/${pending.id}`).confirmedBy, 'admin');
+  // Re-confirming is idempotent and does not double-credit
+  assert.equal((await call(`/admin/plus/order/${pending.id}/confirm`, 'admin', {})).status, 200);
+  assert.equal(db.values.get('liveMemberships/manual-reader').endsAt, firstEndsAt);
+
+  // Expired open order is automatically expired and replaced when creating a new order
+  const stale = await (await call('/plus/order', 'expired-reader', { expectedPrice: 90_000 })).json();
+  db.values.get(`paymentOrders/${stale.id}`).expiresAt = Date.now() - 1_000;
+  const replacement = await (await call('/plus/order', 'expired-reader', { expectedPrice: 90_000 })).json();
+  assert.notEqual(replacement.id, stale.id);
+  assert.equal(db.values.get(`paymentOrders/${stale.id}`).status, 'expired');
+  assert.equal(replacement.status, 'pending');
 });
 
 class MemoryDb {

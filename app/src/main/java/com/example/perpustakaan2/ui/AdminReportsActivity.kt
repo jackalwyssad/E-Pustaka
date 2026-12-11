@@ -25,6 +25,7 @@ import com.example.perpustakaan2.data.repository.EpustakaApi
 import com.example.perpustakaan2.data.repository.localLibraryReport
 import com.example.perpustakaan2.databinding.ActivityAdminReportsBinding
 import com.example.perpustakaan2.databinding.DialogExportExcelBinding
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
@@ -571,6 +572,30 @@ class AdminReportsActivity : AppCompatActivity() {
             container.addView(metaLine, LinearLayout.LayoutParams(-1, -2))
         }
 
+        val canConfirmManually = EpustakaApi.protectedBuild &&
+            orderId.startsWith("ep-") &&
+            !statusText.equals("Lunas", ignoreCase = true) &&
+            !statusText.contains("Refund", ignoreCase = true) &&
+            !statusText.contains("dikembalikan", ignoreCase = true)
+
+        if (canConfirmManually) {
+            val accountId = row.getOrNull(1).orEmpty().ifBlank { "-" }
+            val displayAmount = totalQris ?: baseAmount ?: 0L
+            val confirmBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = "Konfirmasi Lunas Manual"
+                textSize = 12.5f
+                isAllCaps = false
+                cornerRadius = dp(12)
+                setTextColor(getColor(R.color.success))
+                strokeColor = android.content.res.ColorStateList.valueOf(getColor(R.color.success))
+                strokeWidth = dp(1)
+                setOnClickListener {
+                    showManualConfirmDialog(orderId, accountId, displayAmount)
+                }
+            }
+            container.addView(confirmBtn, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(12) })
+        }
+
         return MaterialCardView(this).apply {
             radius = dp(16).toFloat()
             cardElevation = 0f
@@ -579,6 +604,33 @@ class AdminReportsActivity : AppCompatActivity() {
             setCardBackgroundColor(getColor(R.color.surface))
             addView(container, LinearLayout.LayoutParams(-1, -2))
         }
+    }
+
+    private fun showManualConfirmDialog(orderId: String, accountId: String, amount: Long) {
+        val amountLabel = if (amount > 0L) rupiah(amount) else "-"
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Konfirmasi Pembayaran Manual")
+            .setMessage(
+                "Pastikan dana sebesar $amountLabel sudah benar-benar masuk ke GoPay Merchant.\n\n" +
+                    "Pesanan: $orderId\n" +
+                    "Akun: $accountId\n\n" +
+                    "Gunakan ini jika notifikasi HP pendamping APIQris terlewat. E-Pustaka Plus pengguna akan langsung aktif 30 hari."
+            )
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Ya, Tandai Lunas") { _, _ ->
+                lifecycleScope.launch {
+                    try {
+                        api.post("/admin/plus/order/$orderId/confirm", JSONObject())
+                        toast("Pembayaran dikonfirmasi lunas & E-Pustaka Plus aktif.")
+                        load()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        toast(Constants.translateError(error, "Gagal mengonfirmasi pembayaran."))
+                    }
+                }
+            }
+            .show()
     }
 
     private fun exportCurrentCsv() {

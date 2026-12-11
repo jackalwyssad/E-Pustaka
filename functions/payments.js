@@ -115,18 +115,23 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
       const customer = await tx.get(customerRef);
       const current = customer.get('openOrder');
       const existing = current ? await tx.get(orders.doc(current)) : null;
+      const setting = await tx.get(settings());
       const now = Date.now();
-      if (existing?.exists && belongs(existing.data()) && OPEN.includes(existing.get('status'))) {
+      const existingOpen = existing?.exists && belongs(existing.data()) && OPEN.includes(existing.get('status'));
+      if (existingOpen && (existing.get('expiresAt') || 0) > now) {
         const claim = !existing.get('qrUrl') && (existing.get('createAfter') || 0) <= now;
         if (claim) tx.update(existing.ref, { createAfter: now + 20_000 });
         return { order: existing.data(), provision: claim };
       }
-      const price = priceFrom(await tx.get(settings()));
+      const price = priceFrom(setting);
       if (!isValidPrice(price)) {
         throw Object.assign(new Error('Harga Plus belum tersedia untuk checkout.'), { status: 503 });
       }
       if (expectedPrice !== undefined && price !== expectedPrice) {
         throw Object.assign(new Error('Harga Plus baru saja berubah. Muat ulang untuk melihat harga terbaru.'), { status: 409 });
+      }
+      if (existingOpen) {
+        tx.update(existing.ref, { status: 'expired', checkedAt: now });
       }
       const id = 'ep-' + randomUUID();
       const order = {
@@ -277,7 +282,70 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
     }
   }
 
-  return { create, state, pricing, setPrice, reconcile, webhook, refreshPending, mode };
+  async function confirmManual(id, adminUid) {
+    if (!/^ep-[\da-f-]{36}$/.test(id || '')) return null;
+    const orderRef = orders.doc(id);
+    const updated = await db.runTransaction(async tx => {
+      const snapshot = await tx.get(orderRef);
+      const order = snapshot.data();
+      if (!order || !belongs(order)) return null;
+      if (order.status === 'refunded') {
+        throw Object.assign(new Error('Pesanan yang sudah direfund tidak dapat dikonfirmasi ulang.'), { status: 409 });
+      }
+      if (order.status === 'paid' && order.activatedAt > 0) {
+        return order;
+      }
+      const now = Date.now();
+      const customerRef = customers.doc(customerId(order.uid));
+      const memberRef = members.doc(order.uid);
+      const identity = order.providerId
+        ? (name === 'midtrans' ? order.providerId : `${name}/${mode}/${order.providerId}`)
+        : null;
+      const paymentRef = identity
+        ? db.collection('providerTransactions').doc(createHash('sha256').update(identity).digest('hex'))
+        : null;
+
+      const [customer, history, assignment] = await Promise.all([
+        tx.get(customerRef),
+        tx.get(orderScope().where('uid', '==', order.uid).where('activatedAt', '>', 0)),
+        paymentRef ? tx.get(paymentRef) : Promise.resolve(null)
+      ]);
+      if (assignment?.exists && assignment.get('orderId') !== orderRef.id) {
+        throw Object.assign(new Error('Referensi pembayaran ini sudah terhubung ke pesanan lain.'), { status: 409 });
+      }
+
+      const totalAmount = Number.isSafeInteger(order.totalAmount) ? order.totalAmount : order.amount;
+      const activatedAt = order.activatedAt || now;
+      const paidAt = order.paidAt || now;
+      const previous = history.docs.filter(entry => entry.id !== orderRef.id);
+      const periods = creditPeriods([
+        ...previous.map(entry => entry.data()),
+        { id: orderRef.id, activatedAt, refundedAmount: 0, totalAmount }
+      ]);
+      const firstPurchase = order.firstPurchase ?? !previous.some(entry => entry.get('activatedAt') <= activatedAt);
+      const updates = {
+        status: 'paid',
+        totalAmount,
+        activatedAt,
+        paidAt,
+        refundedAmount: 0,
+        firstPurchase,
+        checkedAt: now,
+        confirmedManually: true,
+        confirmedBy: adminUid
+      };
+      tx.set(memberRef, { ...periods, updatedAt: now });
+      if (paymentRef && !assignment?.exists) tx.create(paymentRef, { orderId: orderRef.id });
+      tx.update(orderRef, updates);
+      if (customer.get('openOrder') === orderRef.id) {
+        tx.update(customerRef, { openOrder: null });
+      }
+      return { ...order, ...updates };
+    });
+    return publicOrder(updated);
+  }
+
+  return { create, state, pricing, setPrice, reconcile, confirmManual, webhook, refreshPending, mode };
 }
 
 export function membershipCollection(mode) {
@@ -290,10 +358,11 @@ function serviceTime(value) {
 
 function publicOrder(order) {
   if (!order) return null;
-  const { id, status, amount, totalAmount, qrUrl, createdAt, expiresAt, paidAt, activatedAt, mode, provider } = order;
+  const { id, status, amount, totalAmount, qrUrl, providerId, createdAt, expiresAt, paidAt, activatedAt, mode, provider } = order;
   return {
     id, status, amount, totalAmount: totalAmount ?? amount, createdAt, expiresAt, mode,
     provider: provider || 'midtrans',
+    ...(providerId && { providerId }),
     ...(qrUrl && status === 'pending' && expiresAt > Date.now() && { qrUrl }),
     ...(paidAt && { paidAt }),
     ...(activatedAt && { activatedAt })

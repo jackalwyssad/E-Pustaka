@@ -1,7 +1,12 @@
 package com.example.perpustakaan2.ui
 
 import com.example.perpustakaan2.util.Constants
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -37,12 +42,21 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
 
 class PlusActivity : AppCompatActivity() {
+    private data class QrSaveMeta(
+        val url: String,
+        val total: Long,
+        val expiresAt: Long,
+        val refCode: String
+    )
+
     private val api = EpustakaApi()
     private lateinit var binding: ActivityPlusBinding
     private var loadJob: Job? = null
-    private var selectedQr: String? = null
+    private var selectedQrMeta: QrSaveMeta? = null
     private var loadedQrUrl: String? = null
     private var isPlusActive: Boolean = false
     private var activePrice: Long = 0L
@@ -55,29 +69,108 @@ class PlusActivity : AppCompatActivity() {
     private var successDialog: AlertDialog? = null
 
     private val saveQr = registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
-        val qr = selectedQr
-        selectedQr = null
-        if (uri != null && qr != null) lifecycleScope.launch {
+        val meta = selectedQrMeta
+        selectedQrMeta = null
+        if (uri != null && meta != null) lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val request = URL(qr).openConnection() as HttpURLConnection
+                    val request = URL(meta.url).openConnection() as HttpURLConnection
                     try {
                         request.instanceFollowRedirects = false
                         request.connectTimeout = 10_000
                         request.readTimeout = 10_000
                         check(request.responseCode == 200)
-                        val image = request.inputStream.use { it.readBytes() }
-                        checkNotNull(contentResolver.openOutputStream(uri)).use { it.write(image) }
+                        val rawBytes = request.inputStream.use { it.readBytes() }
+                        val labeledCard = renderLabeledQrCard(rawBytes, meta)
+                        checkNotNull(contentResolver.openOutputStream(uri)).use { out ->
+                            if (labeledCard != null) {
+                                try {
+                                    labeledCard.compress(Bitmap.CompressFormat.PNG, 100, out)
+                                } finally {
+                                    labeledCard.recycle()
+                                }
+                            } else {
+                                out.write(rawBytes)
+                            }
+                        }
                     } finally {
                         request.disconnect()
                     }
                 }
-                Toast.makeText(this@PlusActivity, "Kode QRIS berhasil disimpan.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@PlusActivity, "Kartu QRIS (${rupiah(meta.total)}) berhasil disimpan.", Toast.LENGTH_SHORT).show()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
                 Toast.makeText(this@PlusActivity, "QR gagal disimpan.", Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    private fun renderLabeledQrCard(rawQrPng: ByteArray, meta: QrSaveMeta): Bitmap? {
+        val qrBitmap = BitmapFactory.decodeByteArray(rawQrPng, 0, rawQrPng.size) ?: return null
+        return try {
+            val width = 760
+            val height = 960
+            val card = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(card)
+            canvas.drawColor(Color.WHITE)
+
+            // Editorial maroon top header
+            val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#701C2B") }
+            canvas.drawRect(0f, 0f, width.toFloat(), 118f, headerPaint)
+            val goldLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4AF37") }
+            canvas.drawRect(0f, 118f, width.toFloat(), 126f, goldLinePaint)
+
+            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 36f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText("E-PUSTAKA PLUS · QRIS", width / 2f, 74f, titlePaint)
+
+            // Prominent exact amount so users never scan an old QR from gallery
+            val amountPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#701C2B")
+                textSize = 52f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(rupiah(meta.total), width / 2f, 200f, amountPaint)
+
+            val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#6B5457")
+                textSize = 24f
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText("Transfer tepat sesuai nominal di atas", width / 2f, 238f, hintPaint)
+
+            // Crisp unblurred QR with generous white quiet zone
+            val qrSize = 540
+            val left = (width - qrSize) / 2
+            val top = 274
+            val qrPaint = Paint().apply { isFilterBitmap = false }
+            canvas.drawBitmap(qrBitmap, null, Rect(left, top, left + qrSize, top + qrSize), qrPaint)
+
+            // Footer metadata (expiry + APIQris reference)
+            val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#2D1B1E")
+                textSize = 24f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            val expiryLabel = if (meta.expiresAt > 0L) "Berlaku hingga ${timeWib(meta.expiresAt)}" else "QRIS Sekali Pakai"
+            canvas.drawText(expiryLabel, width / 2f, 872f, footerPaint)
+
+            val refPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#6B5457")
+                textSize = 21f
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText("Ref: ${meta.refCode}", width / 2f, 912f, refPaint)
+            card
+        } finally {
+            qrBitmap.recycle()
         }
     }
 
@@ -357,26 +450,39 @@ class PlusActivity : AppCompatActivity() {
 
     private fun showOrder(order: JSONObject, sandbox: Boolean) {
         val statusCode = order.optString("status")
-        val statusLabel = status(statusCode)
         val orderId = order.getString("id")
+        val providerId = order.optString("providerId")
         val base = order.optLong("amount")
         val total = order.optLong("totalAmount", base)
         val expiresAt = order.optLong("expiresAt")
+        val isExpired = expiresAt > 0L && System.currentTimeMillis() >= expiresAt
+        val effectiveStatusCode = if (isExpired && statusCode == "pending") "expired" else statusCode
+        val statusLabel = status(effectiveStatusCode)
 
-        binding.tvOrderId.text = "ID: $orderId"
+        val shortRef = providerId.takeIf { it.isNotBlank() }?.take(8) ?: orderId.takeLast(8)
+        binding.tvOrderId.text = if (providerId.isNotBlank()) {
+            "ID: $orderId\nRef APIQris: $shortRef · Terdaftar"
+        } else {
+            "ID: $orderId"
+        }
         binding.tvOrderStatusBadge.text = statusLabel
-        val (badgeBg, badgeColor) = statusStyle(statusCode)
+        val (badgeBg, badgeColor) = statusStyle(effectiveStatusCode)
         binding.tvOrderStatusBadge.setBackgroundResource(badgeBg)
         binding.tvOrderStatusBadge.setTextColor(getColor(badgeColor))
 
         binding.tvOrderTotal.text = rupiah(total)
         binding.tvUniqueCodeHint.visibility = if (base != total) View.VISIBLE else View.GONE
-        binding.tvOrderExpiry.text = if (expiresAt > 0L) "Berlaku hingga ${timeWib(expiresAt)}" else ""
+        binding.tvOrderExpiry.text = when {
+            isExpired -> "Kode QR telah kedaluwarsa. Jangan dibayar."
+            expiresAt > 0L -> "Berlaku hingga ${timeWib(expiresAt)}"
+            else -> ""
+        }
 
-        val url = paymentQrUrl(order.optString("qrUrl"))
+        val url = if (isExpired) null else paymentQrUrl(order.optString("qrUrl"))
         if (url != null) {
             binding.cardQrFrame.visibility = View.VISIBLE
             if (loadedQrUrl != url) {
+                binding.ivQrCode.setImageDrawable(null)
                 binding.layoutQrLoading.visibility = View.VISIBLE
                 binding.pbQrLoading.visibility = View.VISIBLE
                 binding.tvQrStatus.text = "Memuat kode QRIS..."
@@ -405,25 +511,37 @@ class PlusActivity : AppCompatActivity() {
             binding.tvQrInstructions.text = if (sandbox) {
                 "Gunakan simulator dari penyedia untuk menguji pembayaran ini."
             } else {
-                "Simpan QR untuk membayar melalui fitur galeri, atau pindai dari perangkat lain."
+                "Transfer tepat ${rupiah(total)}. Simpan QR untuk membayar via galeri, atau pindai langsung. Jika sudah bayar tetapi status belum berubah, tekan Cek status atau hubungi Admin dengan ID pesanan di atas."
             }
             binding.btnSaveQr.visibility = View.VISIBLE
             binding.btnSaveQr.setOnClickListener {
-                selectedQr = url
-                saveQr.launch("epustaka-qris.png")
+                selectedQrMeta = QrSaveMeta(url, total, expiresAt, shortRef)
+                val stamp = SimpleDateFormat("ddMM-HHmm", indonesia).apply { timeZone = jakarta }.format(Date())
+                saveQr.launch("epustaka-qris-Rp$total-$stamp.png")
             }
             binding.btnContinueQr.visibility = View.GONE
         } else {
             loadedQrUrl = null
+            binding.ivQrCode.setImageDrawable(null)
             binding.cardQrFrame.visibility = View.GONE
-            binding.tvQrInstructions.visibility = View.GONE
             binding.btnSaveQr.visibility = View.GONE
-            if (statusCode == "creating") {
+            if (isExpired) {
+                binding.tvQrInstructions.visibility = View.VISIBLE
+                binding.tvQrInstructions.text = "Tagihan QRIS ini sudah kedaluwarsa. Buat QR baru sebelum membayar."
                 binding.btnContinueQr.visibility = View.VISIBLE
+                binding.btnContinueQr.text = "Buat QR Baru"
+                binding.btnContinueQr.setOnClickListener {
+                    refresh(createAtPrice = activePrice.takeIf { it > 0L } ?: base)
+                }
+            } else if (statusCode == "creating") {
+                binding.tvQrInstructions.visibility = View.GONE
+                binding.btnContinueQr.visibility = View.VISIBLE
+                binding.btnContinueQr.text = "Lanjutkan pembuatan QR"
                 binding.btnContinueQr.setOnClickListener {
                     refresh(createAtPrice = order.getLong("amount"))
                 }
             } else {
+                binding.tvQrInstructions.visibility = View.GONE
                 binding.btnContinueQr.visibility = View.GONE
             }
         }

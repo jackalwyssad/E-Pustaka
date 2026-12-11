@@ -1,3 +1,5 @@
+// Skrip CLI utilitas Firebase Admin untuk memberi peran admin (custom claim) atau memigrasikan pinjaman lama ke secure reader.
+// Terhubung langsung ke Firebase Auth dan Firestore koleksi loans lewat kredensial Application Default.
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -7,6 +9,7 @@ if (!projectId || !id || !['grant-admin', 'trust-existing-loan'].includes(comman
   throw new Error('Usage: node scripts/configure-access.js PROJECT grant-admin|trust-existing-loan UID_OR_LOAN_ID');
 }
 const app = initializeApp({ projectId, credential: applicationDefault() });
+// Berikan custom claim admin: true ke akun pengguna atau tandai pinjaman aktif lama agar kompatibel dengan SecureReaderActivity.
 if (command === 'grant-admin') {
   const auth = getAuth(app);
   const user = await auth.getUser(id);

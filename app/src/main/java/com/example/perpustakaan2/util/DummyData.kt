@@ -3,8 +3,14 @@ package com.example.perpustakaan2.util
 import com.example.perpustakaan2.data.model.Book
 import com.example.perpustakaan2.data.model.Category
 
+/**
+ * Data contoh kategori dan buku bawaan untuk fallback tampilan atau seeding awal ke Firestore.
+ * Terhubung ke model `Book` dan `Category`.
+ * Dipakai oleh BookRepository, CategoryRepository, dan AdminDashboardActivity (tombol seed data).
+ */
 object DummyData {
 
+    // Daftar kategori awal yang dipakai saat koleksi categories masih kosong.
     val sampleCategories = listOf(
         Category(id = "cat_tech", namaKategori = "Teknologi", iconEmoji = ""),
         Category(id = "cat_science", namaKategori = "Sains & Alam", iconEmoji = ""),
@@ -12,6 +18,7 @@ object DummyData {
         Category(id = "cat_business", namaKategori = "Bisnis & Karir", iconEmoji = "")
     )
 
+    // Contoh 5 buku lengkap dengan stok, rating, dan URL PDF contoh untuk uji coba.
     val sampleBooks = listOf(
         Book(
             id = "book_1",

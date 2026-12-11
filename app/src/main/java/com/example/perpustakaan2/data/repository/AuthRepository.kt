@@ -10,6 +10,11 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
+/**
+ * Urus autentikasi akun (daftar, login, reset sandi, ganti sandi admin) dan data profil dasar.
+ * Terhubung ke Firebase Auth serta koleksi Firestore `users` dan `reviews`.
+ * Dipakai di SplashActivity, LoginActivity, RegisterActivity, MainActivity, AdminDashboardActivity, dan ProfileFragment.
+ */
 class AuthRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
@@ -17,6 +22,7 @@ class AuthRepository(
     val currentUser: FirebaseUser?
         get() = auth.currentUser
 
+    // Buat akun baru di Firebase Auth, kirim email verifikasi, lalu simpan profil member awal di Firestore.
     suspend fun register(nama: String, email: String, pass: String): Result<String> {
         return try {
             val authResult = auth.createUserWithEmailAndPassword(email, pass).await()
@@ -46,6 +52,7 @@ class AuthRepository(
 
     suspend fun hasCurrentAdminSession(): Boolean = currentAdminStatus() == true
 
+    // Cek status admin: pada build protected baca custom claim token, di mode dev cukup cocokkan email admin.
     suspend fun currentAdminStatus(): Boolean? {
         val user = auth.currentUser ?: return null
         if (!EpustakaApi.protectedBuild) return user.email.equals("admin@epustaka.com", ignoreCase = true)
@@ -58,6 +65,7 @@ class AuthRepository(
         }
     }
 
+    // Wajib re-autentikasi dulu dengan sandi lama sebelum mengganti kata sandi akun admin.
     suspend fun changeAdminPassword(currentPassword: String, newPassword: String) {
         val user = auth.currentUser ?: throw UserMessage("Silakan masuk kembali sebagai admin.")
         val email = user.email ?: throw UserMessage("Akun ini tidak memakai kata sandi.")
@@ -68,6 +76,7 @@ class AuthRepository(
         user.updatePassword(newPassword).await()
     }
 
+    // Masuk dengan email dan sandi, cek verifikasi email non-admin, lalu sinkronkan role dari token atau Firestore.
     suspend fun login(email: String, pass: String): Result<User> {
         val isAdminAccount = !EpustakaApi.protectedBuild && email.equals("admin@epustaka.com", ignoreCase = true)
 
@@ -79,6 +88,7 @@ class AuthRepository(
                 firebaseUser.reload().await()
             } catch (_: Exception) {}
 
+            // Tolak login member yang belum verifikasi email dan kirim ulang tautan verifikasinya.
             val adminClaim = EpustakaApi.protectedBuild && firebaseUser.getIdToken(false).await().claims["admin"] == true
             if (!isAdminAccount && !adminClaim && !firebaseUser.isEmailVerified) {
                 try {
@@ -104,6 +114,7 @@ class AuthRepository(
                 )
             }
 
+            // Pada build protected, role selalu ikut claim server agar tidak bisa diubah dari dokumen user.
             if (EpustakaApi.protectedBuild) {
                 user = user.copy(role = if (adminClaim) Constants.ROLE_ADMIN else Constants.ROLE_MEMBER)
             } else if (isAdminAccount && !user.role.equals(Constants.ROLE_ADMIN, ignoreCase = true)) {
@@ -116,6 +127,7 @@ class AuthRepository(
         }
     }
 
+    // Kirim tautan reset kata sandi; pada build protected pakai pesan netral agar tidak membocorkan status email.
     suspend fun sendPasswordReset(email: String): Result<String> {
         if (EpustakaApi.protectedBuild) return try {
             auth.sendPasswordResetEmail(email.trim()).await()
@@ -171,6 +183,7 @@ class AuthRepository(
         }
     }
 
+    // Kirim ulang email verifikasi untuk pengguna yang sedang aktif.
     suspend fun resendVerificationEmail(): Result<String> {
         return try {
             val user = auth.currentUser ?: throw UserMessage("Silakan masuk kembali.")
@@ -181,6 +194,7 @@ class AuthRepository(
         }
     }
 
+    // Ambil profil pengguna dari Firestore, termasuk fallback akun admin dan sinkronisasi role.
     suspend fun getUserProfile(userId: String): Result<User> {
         val current = auth.currentUser
         val isMasterAdmin = !EpustakaApi.protectedBuild && (userId == "admin_master_epustaka" ||
@@ -220,6 +234,7 @@ class AuthRepository(
         }
     }
 
+    // Perbarui nama profil lalu ikut sinkronkan nama pengguna pada ulasan lamanya.
     suspend fun updateProfileName(userId: String, newName: String): Result<Unit> {
         return try {
             if (userId != "admin_master_epustaka") {
@@ -243,6 +258,7 @@ class AuthRepository(
         }
     }
 
+    // Perbarui URL foto profil dan sinkronkan juga ke seluruh ulasan milik pengguna.
     suspend fun updateProfilePhoto(userId: String, photoUrl: String): Result<Unit> {
         return try {
             if (userId != "admin_master_epustaka") {
@@ -266,6 +282,7 @@ class AuthRepository(
         }
     }
 
+    // Akhiri sesi login Firebase Auth saat ini.
     fun logout() {
         auth.signOut()
     }

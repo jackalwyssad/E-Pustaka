@@ -1,3 +1,5 @@
+// Konstanta dan fungsi aturan bisnis inti E-Pustaka (masa aktif Plus, status pembayaran, dan rentang tanggal laporan).
+// Diimpor oleh apiqris.js, payments.js, library.js, reader.js, dan reports.js.
 export const DAY = 86_400_000;
 export const PRICE = 90_000;
 export const MIN_PLUS_PRICE = 1000;
@@ -5,6 +7,7 @@ export const MAX_QRIS_TOTAL = 10_000_000;
 export const PERIOD = 30 * DAY;
 export const LOAN_OPEN = ['aktif', 'diperpanjang'];
 
+// Hitung ulang rentang masa aktif Plus (startsAt dan endsAt) dari daftar transaksi lunas yang tidak direfund penuh.
 export function creditPeriods(payments) {
   const eligible = payments.filter(item =>
     item.activatedAt > 0 && (item.refundedAmount || 0) < (item.totalAmount ?? item.amount ?? PRICE));
@@ -21,6 +24,7 @@ export function creditPeriods(payments) {
   return { startsAt, endsAt };
 }
 
+// Validasi payload transaksi Midtrans QRIS dan petakan ke status internal (paid, pending, expired, failed, refunded, syncing).
 export function paymentStatus(payment, orderId, amount = PRICE) {
   const grossAmount = String(payment.gross_amount);
   if (payment.order_id !== orderId || !payment.transaction_id ||
@@ -41,6 +45,7 @@ export function paymentStatus(payment, orderId, amount = PRICE) {
   }
 }
 
+// Ubah pasangan tanggal YYYY-MM-DD (zona WIB / UTC+7) menjadi batas epoch milidetik [from, to) untuk query laporan.
 export function reportWindow(start, end) {
   const date = value => {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('Tanggal tidak valid.');

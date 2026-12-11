@@ -1,5 +1,9 @@
 package com.example.perpustakaan2.data.model
 
+// Model data entri antrian peminjaman buku di koleksi Firestore "queue".
+// Dipakai oleh QueueRepository, QueueAdapter, BookshelfFragment, BookDetailActivity,
+// serta proses sinkronisasi dan notifikasi giliran antrian.
+
 import com.google.firebase.firestore.DocumentSnapshot
 
 data class QueueEntry(
@@ -13,11 +17,13 @@ data class QueueEntry(
     val status: String = "menunggu",
     val tipe: String = "pinjam"
 ) {
+    // Alias berbahasa Inggris untuk properti judul, sampul, dan nomor antrian.
     val bookTitle: String get() = judulBuku
     val bookCoverUrl: String get() = urlSampul
     val position: Int get() = nomorUrut
 
     companion object {
+        // Mapping dokumen Firestore ke QueueEntry, termasuk fallback default jika field kosong atau berupa String.
         fun fromSnapshot(doc: DocumentSnapshot): QueueEntry {
             val data = doc.data ?: return QueueEntry(id = doc.id)
             val nomor = when (val n = data["nomorUrut"]) {

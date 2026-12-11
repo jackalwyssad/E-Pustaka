@@ -44,6 +44,10 @@ import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
 
+// Halaman laporan admin untuk aktivitas perpustakaan serta transaksi langganan E-Pustaka Plus.
+// Memakai layout activity_admin_reports.xml, dialog_export_excel.xml, dan dialog_verify_proof.xml.
+// Terhubung ke EpustakaApi (/reports, confirm/reject bukti bayar), localLibraryReport, dan ekspor CSV/Excel.
+// Dibuka dari AdminDashboardActivity.
 class AdminReportsActivity : AppCompatActivity() {
     private val api = EpustakaApi()
     private lateinit var binding: ActivityAdminReportsBinding
@@ -124,6 +128,7 @@ class AdminReportsActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    // Atur tab laporan, pencarian, filter periode, tombol ekspor CSV/Excel, dan navigasi halaman.
     private fun setupHeaderAndControls() {
         binding.btnBackReports.setOnClickListener { finish() }
         binding.btnRefreshReports.setOnClickListener { load() }
@@ -185,6 +190,7 @@ class AdminReportsActivity : AppCompatActivity() {
         binding.btnExportExcel.isEnabled = !busy && pendingWorkbook == null
     }
 
+    // Muat ulang data laporan sesuai tab aktif dan rentang tanggal terpilih.
     private fun load() {
         loadJob?.cancel()
         currentReport = null
@@ -215,6 +221,7 @@ class AdminReportsActivity : AppCompatActivity() {
         }
     }
 
+    // Ambil laporan dari EpustakaApi, atau hitung lokal untuk tab perpustakaan saat bukan build protected.
     private suspend fun fetchReport(type: ReportType, from: Calendar, to: Calendar): JSONObject {
         val first = date.format(from.time)
         val last = date.format(to.time)
@@ -224,6 +231,7 @@ class AdminReportsActivity : AppCompatActivity() {
         } else api.get("/reports?tab=${type.key}&start=$first&end=$last")
     }
 
+    // Tampilkan kartu metrik dan daftar baris laporan setelah data diterima.
     private fun renderReport(report: JSONObject) {
         binding.layoutReportLoading.visibility = View.GONE
         binding.layoutReportError.visibility = View.GONE
@@ -239,6 +247,7 @@ class AdminReportsActivity : AppCompatActivity() {
         renderRows(report)
     }
 
+    // Susun kartu hero omzet Plus dan grid metrik utama maupun metrik yang belum tersedia.
     private fun renderMetrics(metrics: JSONArray, isPlusTab: Boolean) {
         binding.layoutMetricsGrid.removeAllViews()
         binding.layoutSecondaryMetrics.removeAllViews()
@@ -375,6 +384,7 @@ class AdminReportsActivity : AppCompatActivity() {
         else -> item.getLong("value").toString()
     }
 
+    // Render daftar hasil filter pencarian dengan paginasi 15 item per halaman.
     private fun renderRows(report: JSONObject) {
         val list = binding.layoutReportRows
         list.removeAllViews()
@@ -430,6 +440,7 @@ class AdminReportsActivity : AppCompatActivity() {
         }
     }
 
+    // Bangun kartu baris aktivitas buku untuk tab Perpustakaan.
     private fun buildLibraryRowCard(columns: List<String>, row: List<String>): MaterialCardView {
         val title = row.getOrNull(0).orEmpty().ifBlank { "-" }
         val activityLabel = row.getOrNull(1).orEmpty().ifBlank { "Aktivitas" }
@@ -489,6 +500,7 @@ class AdminReportsActivity : AppCompatActivity() {
         }
     }
 
+    // Bangun kartu pesanan langganan Plus beserta status, banner bukti bayar, dan tombol verifikasi admin.
     private fun buildPlusRowCard(columns: List<String>, row: List<String>, meta: JSONObject?): MaterialCardView {
         val orderId = row.getOrNull(0).orEmpty().ifBlank { "-" }
         val statusText = row.getOrNull(5).orEmpty().ifBlank { "Menunggu" }
@@ -681,6 +693,7 @@ class AdminReportsActivity : AppCompatActivity() {
         }
     }
 
+    // Dialog verifikasi bukti bayar: muat foto dari backend lalu admin bisa konfirmasi lunas atau tolak.
     private fun showVerifyProofDialog(
         orderId: String,
         accountId: String,
@@ -763,6 +776,7 @@ class AdminReportsActivity : AppCompatActivity() {
         }
     }
 
+    // Tampilkan foto bukti pembayaran ukuran penuh saat gambar diklik.
     private fun showFullScreenProofImage(bitmap: android.graphics.Bitmap) {
         val imageView = android.widget.ImageView(this).apply {
             setImageBitmap(bitmap)
@@ -777,6 +791,7 @@ class AdminReportsActivity : AppCompatActivity() {
             .show()
     }
 
+    // Minta alasan penolakan bukti bayar dari admin lalu kirim ke endpoint reject-proof.
     private fun showRejectProofReasonDialog(orderId: String, onRejected: () -> Unit) {
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -813,6 +828,7 @@ class AdminReportsActivity : AppCompatActivity() {
             .show()
     }
 
+    // Konfirmasi pelunasan manual tanpa foto bukti jika notifikasi pembayaran otomatis terlewat.
     private fun showManualConfirmDialog(orderId: String, accountId: String, amount: Long) {
         val amountLabel = if (amount > 0L) rupiah(amount) else "-"
         MaterialAlertDialogBuilder(this)
@@ -840,6 +856,7 @@ class AdminReportsActivity : AppCompatActivity() {
             .show()
     }
 
+    // Ubah baris laporan yang sedang tampil jadi format CSV lalu buka picker simpan dokumen.
     private fun exportCurrentCsv() {
         val report = currentReport ?: return
         val rows = listOf(report.getJSONArray("columns").strings()) + filteredRows(report)
@@ -852,6 +869,7 @@ class AdminReportsActivity : AppCompatActivity() {
         saveCsv.launch("epustaka-laporan-${date.format(start.time)}.csv")
     }
 
+    // Tampilkan dialog pilih jenis laporan dan rentang bulan/tahun untuk ekspor Excel.
     private fun showExcelDialog() {
         val dialogBinding = DialogExportExcelBinding.inflate(layoutInflater)
         val types = ReportType.entries.filter { EpustakaApi.protectedBuild || it == ReportType.LIBRARY }
@@ -902,6 +920,7 @@ class AdminReportsActivity : AppCompatActivity() {
         }
     }
 
+    // Ambil data laporan sesuai rentang pilihan, tulis file .xlsx sementara, lalu minta lokasi simpan.
     private fun exportExcel(types: List<ReportType>, from: Calendar, to: Calendar) {
         if (exportJob?.isActive == true || pendingWorkbook != null) return
         val first = date.format(from.time)
@@ -935,6 +954,7 @@ class AdminReportsActivity : AppCompatActivity() {
         updateExcelButtonState()
     }
 
+    // Konversi JSON laporan menjadi struktur ReportSheet untuk ditulis ke workbook Excel.
     private fun reportSheet(type: ReportType, report: JSONObject, first: String, last: String): ReportSheet {
         val summary = mutableListOf<List<Any?>>()
         val items = report.getJSONArray("metrics")
@@ -981,6 +1001,7 @@ class AdminReportsActivity : AppCompatActivity() {
         }
     }
 
+    // Tampilkan pilihan cepat periode laporan (hari ini, 7 hari, bulan ini, atau rentang manual).
     private fun periodDialog() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Pilih periode laporan")

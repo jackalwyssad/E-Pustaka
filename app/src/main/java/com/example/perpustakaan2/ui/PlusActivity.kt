@@ -1,3 +1,5 @@
+// Halaman status langganan E-Pustaka Plus, pembayaran QRIS, unggah bukti bayar, dan riwayat transaksi.
+// Terhubung ke EpustakaApi (/plus, /plus/order, /plus/order/:id/proof, /reader/history) serta membuka SecureReaderActivity dari riwayat baca.
 package com.example.perpustakaan2.ui
 
 import com.example.perpustakaan2.util.Constants
@@ -65,18 +67,19 @@ class PlusActivity : AppCompatActivity() {
     private var isPlusActive: Boolean = false
     private var activePrice: Long = 0L
 
-    // Payment completion animation state
+    // Status pelacakan order pending untuk memicu animasi lunas begitu pembayaran selesai
     private var trackedPendingOrderId: String? = null
     private var trackedPendingOrderTotal: Long = 0L
     private var lastKnownEndsAt: Long = 0L
     private var celebratedOrderId: String? = null
     private var successDialog: AlertDialog? = null
 
-    // Manual payment proof upload dialog state
+    // Status sementara untuk dialog unggah foto bukti pembayaran manual
     private var proofDialog: AlertDialog? = null
     private var proofDialogBinding: DialogUploadProofBinding? = null
     private var selectedProofUri: Uri? = null
 
+    // Launcher pemilih foto dari galeri untuk pratinjau bukti bayar di dialog
     private val pickProofImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@registerForActivityResult
         selectedProofUri = uri
@@ -88,6 +91,7 @@ class PlusActivity : AppCompatActivity() {
         dialogBinding.btnPickProofImage.text = "Ganti Foto Bukti Pembayaran"
     }
 
+    // Unduh PNG QRIS lalu simpan ke penyimpanan perangkat sebagai kartu QR berlabel nominal dan masa berlaku
     private val saveQr = registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
         val meta = selectedQrMeta
         selectedQrMeta = null
@@ -126,6 +130,7 @@ class PlusActivity : AppCompatActivity() {
         }
     }
 
+    // Gambar ulang PNG QRIS menjadi kartu lengkap berisi nominal tepat, batas waktu WIB, dan kode referensi agar tidak tertukar di galeri.
     private fun renderLabeledQrCard(rawQrPng: ByteArray, meta: QrSaveMeta): Bitmap? {
         val qrBitmap = BitmapFactory.decodeByteArray(rawQrPng, 0, rawQrPng.size) ?: return null
         return try {
@@ -135,7 +140,7 @@ class PlusActivity : AppCompatActivity() {
             val canvas = Canvas(card)
             canvas.drawColor(Color.WHITE)
 
-            // Editorial maroon top header
+            // Bagian header maroon dengan garis aksen emas di atas kartu
             val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#701C2B") }
             canvas.drawRect(0f, 0f, width.toFloat(), 118f, headerPaint)
             val goldLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4AF37") }
@@ -149,7 +154,7 @@ class PlusActivity : AppCompatActivity() {
             }
             canvas.drawText("E-PUSTAKA PLUS · QRIS", width / 2f, 74f, titlePaint)
 
-            // Prominent exact amount so users never scan an old QR from gallery
+            // Tampilkan nominal tepat berukuran besar supaya pengguna tidak salah memindai QR lama
             val amountPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#701C2B")
                 textSize = 52f
@@ -165,14 +170,14 @@ class PlusActivity : AppCompatActivity() {
             }
             canvas.drawText("Transfer tepat sesuai nominal di atas", width / 2f, 238f, hintPaint)
 
-            // Crisp unblurred QR with generous white quiet zone
+            // Matikan filter bitmap supaya modul QR tetap tajam dengan ruang kosong putih di sekelilingnya
             val qrSize = 540
             val left = (width - qrSize) / 2
             val top = 274
             val qrPaint = Paint().apply { isFilterBitmap = false }
             canvas.drawBitmap(qrBitmap, null, Rect(left, top, left + qrSize, top + qrSize), qrPaint)
 
-            // Footer metadata (expiry + APIQris reference)
+            // Catatan batas waktu berlaku dan kode referensi APIQris di bawah QR
             val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#2D1B1E")
                 textSize = 24f
@@ -232,6 +237,7 @@ class PlusActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    // Muat ulang status Plus (opsional buat order baru atau cek manual), lalu polling order aktif tiap 3 detik sampai berubah.
     private fun refresh(createAtPrice: Long? = null, checkId: String? = null, manualCheck: Boolean = false) {
         loadJob?.cancel()
         if (binding.layoutPlusBody.visibility != View.VISIBLE) {
@@ -267,6 +273,7 @@ class PlusActivity : AppCompatActivity() {
                 binding.btnCheckStatus.isEnabled = true
                 binding.btnContinueQr.isEnabled = true
 
+                // Selama masih ada tagihan QRIS aktif, cek status ke server tiap 3 detik
                 while (state.optJSONObject("current") != null) {
                     val order = state.getJSONObject("current")
                     val orderId = order.getString("id")
@@ -283,7 +290,7 @@ class PlusActivity : AppCompatActivity() {
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
-                        // Retry on next tick without dismissing the active QR code
+                        // Coba lagi pada siklus berikutnya tanpa menutup kode QR yang sedang tampil
                     }
                 }
             } catch (error: CancellationException) {
@@ -303,6 +310,7 @@ class PlusActivity : AppCompatActivity() {
         }
     }
 
+    // Perbarui seluruh tampilan halaman Plus dari respons GET /plus
     private fun render(state: JSONObject) {
         binding.layoutPlusLoading.visibility = View.GONE
         binding.layoutPlusError.visibility = View.GONE
@@ -319,10 +327,10 @@ class PlusActivity : AppCompatActivity() {
         val history = state.optJSONArray("history")
         val sandbox = state.optString("mode") == "sandbox"
 
-        // Detect transition from pending QR order -> paid!
+        // Deteksi perpindahan order dari pending menjadi lunas agar dialog sukses tampil sekali
         checkPaymentCompletedAndCelebrate(current, history, active, end)
 
-        // Remember current pending order so next poll/check detects completion
+        // Simpan ID order pending aktif untuk bahan perbandingan pada polling berikutnya
         if (current != null) {
             trackedPendingOrderId = current.optString("id").takeIf { it.isNotBlank() }
             val base = current.optLong("amount")
@@ -330,13 +338,13 @@ class PlusActivity : AppCompatActivity() {
         }
         lastKnownEndsAt = end
 
-        // Render Hero Membership Pass Card
+        // Tampilkan kartu status keanggotaan Plus
         renderMembershipPass(price, active, end, hasPendingOrder = current != null)
 
-        // Sandbox Banner
+        // Tampilkan banner pengingat saat backend berjalan di mode sandbox
         binding.cardPlusSandbox.visibility = if (sandbox) View.VISIBLE else View.GONE
 
-        // Checkout / Active QRIS Order
+        // Pilih blok tampilan: tagihan QRIS aktif, tombol checkout, atau info checkout nonaktif
         when {
             current != null -> {
                 binding.btnStartQrisCheckout.visibility = View.GONE
@@ -360,10 +368,11 @@ class PlusActivity : AppCompatActivity() {
             }
         }
 
-        // Render Transaction History
+        // Tampilkan daftar riwayat transaksi QRIS sebelumnya
         renderTransactionHistory(history)
     }
 
+    // Cek apakah order pending yang tadi dipantau sudah berubah jadi lunas atau masa aktif bertambah.
     private fun checkPaymentCompletedAndCelebrate(
         current: JSONObject?,
         history: JSONArray?,
@@ -371,7 +380,7 @@ class PlusActivity : AppCompatActivity() {
         endsAt: Long
     ) {
         val pendingId = trackedPendingOrderId ?: return
-        if (current != null) return // Still pending
+        if (current != null) return // Masih menunggu pembayaran
 
         var paidOrder: JSONObject? = null
         if (history != null) {
@@ -398,6 +407,7 @@ class PlusActivity : AppCompatActivity() {
         trackedPendingOrderTotal = 0L
     }
 
+    // Tampilkan dialog konfirmasi pembayaran lunas dengan animasi centang dan rincian masa aktif.
     private fun showPaymentSuccessDialog(paidAmount: Long, endsAt: Long) {
         if (isFinishing || isDestroyed) return
         successDialog?.dismiss()
@@ -411,7 +421,7 @@ class PlusActivity : AppCompatActivity() {
             dialogBinding.rowSuccessExpiry.visibility = View.GONE
         }
 
-        // Prepare entrance animation for receipt content
+        // Siapkan posisi awal sebelum animasi fade-in rincian struk dijalankan
         dialogBinding.layoutSuccessDetails.alpha = 0f
         dialogBinding.layoutSuccessDetails.translationY = dp(14).toFloat()
 
@@ -475,6 +485,7 @@ class PlusActivity : AppCompatActivity() {
         binding.layoutPlusBenefits.visibility = if (hasPendingOrder) View.GONE else View.VISIBLE
     }
 
+    // Render detail order QRIS aktif: gambar QR, batas waktu, tombol simpan QR, cek status, dan status bukti bayar.
     private fun showOrder(order: JSONObject, sandbox: Boolean) {
         val statusCode = order.optString("status")
         val orderId = order.getString("id")
@@ -581,7 +592,7 @@ class PlusActivity : AppCompatActivity() {
             refresh(checkId = orderId, manualCheck = true)
         }
 
-        // Proof verification status banner & upload button
+        // Banner status verifikasi bukti pembayaran manual dan tombol unggah/ganti foto
         val proofUploadedAt = order.optLong("proofUploadedAt")
         val proofRejectedReason = order.optString("proofRejectedReason").trim()
         when {
@@ -614,6 +625,7 @@ class PlusActivity : AppCompatActivity() {
         }
     }
 
+    // Buka dialog unggah foto bukti transfer untuk verifikasi manual oleh admin.
     private fun showUploadProofDialog(orderId: String, totalAmount: Long, existingNote: String = "") {
         if (isFinishing || isDestroyed) return
         proofDialog?.dismiss()
@@ -683,6 +695,7 @@ class PlusActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    // Perkecil dimensi gambar ke maksimal 1280px dan kompres ke JPEG kualitas 82 sebelum diunggah ke server.
     private fun compressUriToJpeg(uri: Uri): ByteArray {
         val raw = contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IllegalStateException("Foto tidak dapat dibaca.")
@@ -727,6 +740,7 @@ class PlusActivity : AppCompatActivity() {
         }
     }
 
+    // Bangun daftar kartu riwayat transaksi QRIS beserta tombol kirim bukti untuk order yang belum lunas.
     private fun renderTransactionHistory(history: JSONArray?) {
         binding.layoutTransactionHistory.removeAllViews()
         if (history == null || history.length() == 0) {
@@ -837,6 +851,7 @@ class PlusActivity : AppCompatActivity() {
         }
     }
 
+    // Ambil daftar buku yang pernah dibaca di mode Plus lalu tampilkan dialog untuk melanjutkan membaca.
     private fun showReadingHistory(active: Boolean) = lifecycleScope.launch {
         try {
             val records = api.get("/reader/history").getJSONArray("books")

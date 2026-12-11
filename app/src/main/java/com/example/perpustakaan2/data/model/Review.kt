@@ -1,5 +1,8 @@
 package com.example.perpustakaan2.data.model
 
+// Model data ulasan dan rating buku dari pembaca pada koleksi Firestore "reviews".
+// Dipakai oleh BookRepository, ReviewAdapter, dan BookDetailActivity.
+
 import com.google.firebase.firestore.DocumentSnapshot
 
 data class Review(
@@ -12,12 +15,14 @@ data class Review(
     val ulasan: String = "",
     val tanggal: Long = System.currentTimeMillis()
 ) {
+    // Alias berbahasa Inggris untuk properti ulasan yang dipakai di adapter.
     val userName: String get() = namaUser
     val userPhotoUrl: String get() = fotoProfil ?: ""
     val comment: String get() = ulasan
     val createdAt: Long get() = tanggal
 
     companion object {
+        // Mapping dokumen Firestore ke Review dengan fallback rating 5 dan nama default bila kosong.
         fun fromSnapshot(doc: DocumentSnapshot): Review {
             val data = doc.data ?: return Review(id = doc.id)
 

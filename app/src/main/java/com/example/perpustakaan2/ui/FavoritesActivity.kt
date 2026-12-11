@@ -14,6 +14,9 @@ import com.example.perpustakaan2.databinding.ActivityFavoritesBinding
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+// Halaman daftar buku favorit milik pengguna yang sedang login.
+// Memakai layout activity_favorites.xml dengan BookAdapter, terhubung ke AuthRepository dan BookRepository.
+// Dibuka dari ProfileFragment dan mengarah ke BookDetailActivity saat buku dipilih.
 class FavoritesActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityFavoritesBinding
@@ -38,6 +41,7 @@ class FavoritesActivity : AppCompatActivity() {
         binding.toolbarFavorites.setNavigationOnClickListener { finish() }
     }
 
+    // Siapkan list buku favorit yang membuka BookDetailActivity saat item diklik.
     private fun setupRecyclerView() {
         bookAdapter = BookAdapter { book ->
             val intent = Intent(this, BookDetailActivity::class.java).apply {
@@ -51,6 +55,7 @@ class FavoritesActivity : AppCompatActivity() {
         }
     }
 
+    // Pantau daftar katalog buku dan ID favorit pengguna secara real-time.
     private fun observeFavorites() {
         val uid = authRepository.currentUser?.uid ?: return
 
@@ -69,6 +74,7 @@ class FavoritesActivity : AppCompatActivity() {
         }
     }
 
+    // Saring katalog berdasarkan ID favorit lalu tampilkan state kosong jika belum ada.
     private fun filterFavorites() {
         val favBooks = allBooks.filter { favoriteIds.contains(it.id) }
         bookAdapter.submitList(favBooks)

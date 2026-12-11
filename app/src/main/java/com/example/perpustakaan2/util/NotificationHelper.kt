@@ -17,6 +17,11 @@ import com.example.perpustakaan2.data.model.QueueEntry
 import com.example.perpustakaan2.ui.MainActivity
 import java.util.Calendar
 
+/**
+ * Helper izin, channel, deduplikasi harian, dan pembuatan notifikasi pengingat peminjaman serta antrean.
+ * Terhubung ke SharedPreferences lokal (`epustaka_notification_prefs`) dan intent pembuka `MainActivity`.
+ * Dipakai oleh MainActivity, LibrarySyncService, dan ReminderWorker.
+ */
 object NotificationHelper {
 
     const val CHANNEL_ID = "epustaka_reminders_v2"
@@ -25,6 +30,7 @@ object NotificationHelper {
     private const val PREFS_NAME = "epustaka_notification_prefs"
     private const val KEY_PERMISSION_ASKED = "asked_post_notifications"
 
+    // Buat channel notifikasi prioritas tinggi untuk pengingat pinjaman dan antrean pada Android 8+.
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -41,6 +47,7 @@ object NotificationHelper {
         }
     }
 
+    // Cek izin POST_NOTIFICATIONS pada Android 13+; di versi lebih lama otomatis dianggap diizinkan.
     fun hasNotificationPermission(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
@@ -52,16 +59,19 @@ object NotificationHelper {
         }
     }
 
+    // Cek apakah dialog permintaan izin notifikasi sudah pernah ditampilkan sebelumnya.
     fun hasAskedPermission(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_PERMISSION_ASKED, false)
     }
 
+    // Tandai di SharedPreferences bahwa izin notifikasi sudah pernah diminta.
     fun markPermissionAsked(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putBoolean(KEY_PERMISSION_ASKED, true).apply()
     }
 
+    // Susun pesan sisa waktu (menit untuk Baca Kilat, jam untuk reguler) lalu tampilkan notifikasi pengingat.
     fun notifyLoanDueSoon(context: Context, loan: Loan, remainingMillis: Long) {
         if (remainingMillis <= 0L) return
 
@@ -84,6 +94,7 @@ object NotificationHelper {
         showReminder(context, dedupKey, notificationId, title, message)
     }
 
+    // Kirim notifikasi saat status buku yang diantre sudah berubah menjadi tersedia untuk diklaim.
     fun notifyQueueAvailable(context: Context, queue: QueueEntry) {
         val dedupKey = "queue_${queue.id}"
         val notificationId = dedupKey.hashCode()
@@ -93,6 +104,7 @@ object NotificationHelper {
         showReminder(context, dedupKey, notificationId, title, message)
     }
 
+    // Kirim notifikasi sekali saja ketika buku antrean otomatis masuk ke rak pinjaman pengguna.
     fun notifyAutoBorrowedFromQueue(context: Context, queue: QueueEntry) {
         if (!hasNotificationPermission(context)) return
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -116,6 +128,7 @@ object NotificationHelper {
         )
     }
 
+    // Tampilkan notifikasi dengan deduplikasi lewat SharedPreferences (sekali kirim atau maksimal sekali per hari).
     fun showReminder(
         context: Context,
         dedupKey: String,
@@ -169,6 +182,7 @@ object NotificationHelper {
         }
     }
 
+    // Hitung kunci angka unik per hari kalender (tahun + hari ke-N) untuk batas kirim harian.
     private fun currentDayKey(): Int {
         val cal = Calendar.getInstance()
         return cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)

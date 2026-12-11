@@ -1,3 +1,5 @@
+// Layar pembuka aplikasi yang menentukan halaman awal sesuai status login dan sesi admin.
+// Terhubung ke AuthRepository lalu mengarahkan ke LoginActivity, AdminDashboardActivity, atau MainActivity.
 package com.example.perpustakaan2.ui
 
 import android.content.Intent
@@ -19,6 +21,7 @@ class SplashActivity : AppCompatActivity() {
         binding = ActivitySplashBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        // Tahan layar pembuka 1,5 detik sebelum pindah ke halaman tujuan sesuai peran pengguna.
         lifecycleScope.launch {
             delay(1500)
             val destination = when {

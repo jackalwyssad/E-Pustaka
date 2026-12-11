@@ -10,11 +10,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
+/**
+ * Kelola data kategori buku beserta validasi nama agar tidak kosong atau duplikat.
+ * Terhubung ke koleksi Firestore `categories` dengan fallback `DummyData.sampleCategories`.
+ * Dipakai di HomeFragment, SearchFragment, AddEditBookActivity, AdminDashboardActivity, dan ManageCategoriesActivity.
+ */
 class CategoryRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
     private val categoriesCollection = firestore.collection(Constants.COLLECTION_CATEGORIES)
 
+    // Pantau daftar kategori secara realtime; gunakan data contoh jika Firestore kosong atau error.
     fun getCategoriesFlow(): Flow<List<Category>> = callbackFlow {
         val listener = categoriesCollection.addSnapshotListener { snapshot, error ->
             if (error != null) {
@@ -34,6 +40,7 @@ class CategoryRepository(
         awaitClose { listener.remove() }
     }
 
+    // Rapikan nama kategori, tolak jika kosong atau sudah ada, lalu simpan ke Firestore.
     suspend fun addCategory(category: Category): Result<String> {
         return try {
             val cleanName = cleanCategoryName(category.namaKategori)
@@ -53,6 +60,7 @@ class CategoryRepository(
         }
     }
 
+    // Validasi nama baru dengan mengecualikan ID kategori sendiri sebelum memperbarui dokumen.
     suspend fun updateCategory(category: Category): Result<Unit> {
         return try {
             val cleanName = cleanCategoryName(category.namaKategori)
@@ -70,6 +78,7 @@ class CategoryRepository(
         }
     }
 
+    // Helper normalisasi spasi/huruf dan cek duplikasi nama kategori (ikut diuji di CategoryValidationTest).
     companion object {
         fun cleanCategoryName(name: String): String =
             name.trim().replace(Regex("\\s+"), " ")
@@ -90,6 +99,7 @@ class CategoryRepository(
         }
     }
 
+    // Hapus dokumen kategori dari Firestore berdasarkan ID.
     suspend fun deleteCategory(categoryId: String): Result<Unit> {
         return try {
             categoriesCollection.document(categoryId).delete().await()

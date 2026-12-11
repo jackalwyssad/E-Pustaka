@@ -1,5 +1,8 @@
 package com.example.perpustakaan2.adapter
 
+// Adapter chip filter kategori buku yang disusun mendatar, termasuk chip "Semua" di posisi awal.
+// Dipakai di HomeFragment dan SearchFragment dengan layout item_category_chip serta model Category.
+
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
@@ -13,6 +16,7 @@ class CategoryChipAdapter(
     private val onCategorySelected: (Category?) -> Unit
 ) : RecyclerView.Adapter<CategoryChipAdapter.CategoryViewHolder>() {
 
+    // Ganti daftar kategori dan status pilihan aktif, lalu refresh seluruh chip.
     fun submitList(newList: List<Category>, selectedId: String? = selectedCategoryId) {
         categories = newList
         selectedCategoryId = selectedId
@@ -26,6 +30,7 @@ class CategoryChipAdapter(
 
     override fun getItemCount(): Int = categories.size + 1 // +1 for "Semua"
 
+    // Posisi 0 selalu dipakai untuk chip "Semua"; klik ulang kategori aktif akan mereset filter.
     override fun onBindViewHolder(holder: CategoryViewHolder, position: Int) {
         if (position == 0) {
             val isSelected = selectedCategoryId == null
@@ -49,6 +54,7 @@ class CategoryChipAdapter(
         }
     }
 
+    // Ganti background dan warna teks chip sesuai kondisi terpilih atau tidak.
     private fun updateChipStyle(binding: ItemCategoryChipBinding, isSelected: Boolean) {
         val context = binding.root.context
         if (isSelected) {

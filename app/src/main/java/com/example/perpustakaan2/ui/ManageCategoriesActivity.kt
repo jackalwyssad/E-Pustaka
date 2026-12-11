@@ -18,6 +18,9 @@ import com.example.perpustakaan2.databinding.DialogCategoryBinding
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+// Halaman kelola kategori buku (tambah, ubah nama, dan hapus) untuk admin.
+// Memakai layout activity_manage_categories.xml dan dialog_category.xml dengan ManageCategoryAdapter.
+// Terhubung ke CategoryRepository dan dibuka dari AdminDashboardActivity.
 class ManageCategoriesActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityManageCategoriesBinding
@@ -40,6 +43,7 @@ class ManageCategoriesActivity : AppCompatActivity() {
         binding.toolbarCategories.setNavigationOnClickListener { finish() }
     }
 
+    // Pasang daftar kategori lengkap dengan aksi edit dan hapus per item.
     private fun setupRecyclerView() {
         adapter = ManageCategoryAdapter(
             onEditClick = { category -> showCategoryDialog(category) },
@@ -57,6 +61,7 @@ class ManageCategoriesActivity : AppCompatActivity() {
         }
     }
 
+    // Pantau daftar kategori secara real-time dan tampilkan teks kosong jika belum ada data.
     private fun observeCategories() {
         lifecycleScope.launch {
             categoryRepository.getCategoriesFlow().collectLatest { list ->
@@ -67,6 +72,7 @@ class ManageCategoriesActivity : AppCompatActivity() {
         }
     }
 
+    // Dialog tambah atau edit kategori dengan validasi nama kosong dan pencegahan duplikat.
     private fun showCategoryDialog(existing: Category?) {
         val dialogBinding = DialogCategoryBinding.inflate(LayoutInflater.from(this))
         val isEdit = existing != null
@@ -133,6 +139,7 @@ class ManageCategoriesActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    // Konfirmasi admin sebelum menghapus kategori dari Firestore.
     private fun showDeleteCategoryDialog(category: Category) {
         AlertDialog.Builder(this)
             .setTitle("Hapus Kategori")

@@ -1,3 +1,5 @@
+// Skrip CLI migrasi berkas media buku (original.pdf dan <halaman>.jpg) dari folder lokal ke bucket S3 / Backblaze B2.
+// Memakai localMediaDirectory, s3ConfigFromEnv, dan s3PageSaver dari media.js.
 import { readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { localMediaDirectory, s3ConfigFromEnv, s3PageSaver } from '../media.js';
@@ -11,6 +13,7 @@ const root = localMediaDirectory();
 const booksDir = join(root, 'books');
 const savePage = s3PageSaver(config);
 
+// Telusuri folder books lokal secara rekursif untuk mengumpulkan original.pdf dan gambar halaman yang valid.
 async function collectFiles(dir) {
   let entries;
   try {
@@ -37,6 +40,7 @@ if (files.length === 0) {
   process.exit(0);
 }
 
+// Unggah berkas secara paralel 4 file per batch sambil menampilkan progres di konsol.
 console.log(`Mengunggah ${files.length} berkas ke bucket ${config.bucket} (${config.endpoint})...`);
 let uploaded = 0;
 for (let i = 0; i < files.length; i += 4) {

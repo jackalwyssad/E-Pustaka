@@ -1,5 +1,8 @@
 package com.example.perpustakaan2.data.model
 
+// Model data profil, role, dan statistik baca pengguna pada koleksi Firestore "users".
+// Dipakai oleh AuthRepository, UserRepository, UserAdapter, ProfileFragment, dan UserListActivity.
+
 import com.google.firebase.firestore.DocumentSnapshot
 
 data class User(
@@ -14,6 +17,7 @@ data class User(
     val streakHari: Int = 0,
     val terakhirBaca: Long = 0L
 ) {
+    // Alias berbahasa Inggris untuk properti profil dan statistik baca.
     val displayName: String get() = nama
     val photoUrl: String get() = fotoProfil ?: ""
     val booksCompleted: Int get() = totalBukuDibaca
@@ -21,6 +25,7 @@ data class User(
     val streakDays: Int get() = streakHari
 
     companion object {
+        // Mapping dokumen Firestore ke User dengan parsing angka dan timestamp secara aman.
         fun fromSnapshot(doc: DocumentSnapshot): User {
             val data = doc.data ?: return User(id = doc.id)
 

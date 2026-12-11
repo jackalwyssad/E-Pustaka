@@ -15,6 +15,11 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
+/**
+ * Unggah berkas (sampul buku, PDF, foto profil) ke hosting publik dengan mekanisme fallback berurutan.
+ * Terhubung ke OkHttpClient (Catbox, 0x0.st, Pomf, Qu.ax, Tmpfiles) dan konverter link Google Drive/Dropbox.
+ * Dipakai di AddEditBookActivity, ProfileFragment, dan PdfRendererHelper (juga berbagi instance client).
+ */
 object CloudUploader {
 
     private const val BROWSER_USER_AGENT =
@@ -32,6 +37,7 @@ object CloudUploader {
         }
     }
 
+    // Client HTTP bersama dengan DNS IPv4-first dan timeout longgar untuk upload maupun unduh PDF.
     val client: OkHttpClient = OkHttpClient.Builder()
         .dns(ipv4FirstDns)
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -47,6 +53,7 @@ object CloudUploader {
         val uploader: (File, String) -> Result<String>
     )
 
+    // Urutan host fallback; jika satu server gagal atau tidak merespons, otomatis lanjut ke host berikutnya.
     private val uploadTargets = listOf(
         UploadTarget("Catbox", ::uploadToCatbox),
         UploadTarget("0x0.st", ::uploadTo0x0),
@@ -55,6 +62,7 @@ object CloudUploader {
         UploadTarget("Tmpfiles", ::uploadToTmpfiles)
     )
 
+    // Coba unggah berkas ke daftar server cloud secara berurutan sampai ada yang berhasil mengembalikan URL.
     suspend fun uploadFile(file: File, mimeType: String): Result<String> = withContext(Dispatchers.IO) {
         if (!file.exists() || !file.isFile || file.length() <= 0L) {
             return@withContext Result.failure(
@@ -77,6 +85,7 @@ object CloudUploader {
         )
     }
 
+    // Eksekusi request upload via OkHttp, cek status HTTP dan isi respons, lalu serahkan ke parser host.
     private fun executeUpload(
         hostLabel: String,
         request: Request,
@@ -100,6 +109,7 @@ object CloudUploader {
         }
     }
 
+    // Pastikan respons server benar-benar URL HTTP/HTTPS langsung, bukan halaman error HTML.
     private fun validateDirectUrl(hostLabel: String, rawUrl: String): Result<String> {
         val url = rawUrl.trim()
         val isHttp = url.startsWith("https://") || url.startsWith("http://")
@@ -111,6 +121,7 @@ object CloudUploader {
         }
     }
 
+    // Unggah berkas ke Catbox memakai form multipart dengan reqtype=fileupload.
     private fun uploadToCatbox(file: File, mimeType: String): Result<String> {
         val fileBody = file.asRequestBody(mimeType.toMediaTypeOrNull())
         val requestBody = MultipartBody.Builder()
@@ -130,6 +141,7 @@ object CloudUploader {
         }
     }
 
+    // Unggah berkas ke 0x0.st dengan User-Agent khusus aplikasi agar tidak ditolak server.
     private fun uploadTo0x0(file: File, mimeType: String): Result<String> {
         val fileBody = file.asRequestBody(mimeType.toMediaTypeOrNull())
         val requestBody = MultipartBody.Builder()
@@ -166,6 +178,7 @@ object CloudUploader {
         )
     }
 
+    // Format upload bersama untuk host bergaya Pomf (Pomf dan Qu.ax) yang memakai field files[].
     private fun uploadToPomfCompatible(
         hostLabel: String,
         endpoint: String,
@@ -197,6 +210,7 @@ object CloudUploader {
         }
     }
 
+    // Unggah ke Tmpfiles lalu ubah tautan halaman menjadi tautan unduh langsung (/dl/).
     private fun uploadToTmpfiles(file: File, mimeType: String): Result<String> {
         val fileBody = file.asRequestBody(mimeType.toMediaTypeOrNull())
         val requestBody = MultipartBody.Builder()

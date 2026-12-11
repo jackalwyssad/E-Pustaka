@@ -1,5 +1,9 @@
 package com.example.perpustakaan2.adapter
 
+// Adapter daftar peminjaman buku untuk rak buku aktif maupun halaman riwayat baca.
+// Dipakai di BookshelfFragment (mode aktif) dan ReadingHistoryActivity (isHistoryMode = true)
+// dengan layout item_loan serta model Loan.
+
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -34,6 +38,7 @@ class LoanAdapter(
             val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("id-ID"))
             binding.tvLoanTitle.text = loan.judulBuku
 
+            // Mode riwayat menampilkan status akhir pinjaman; tombol baca/kembali cuma muncul kalau masih aktif.
             if (isHistoryMode) {
                 val isStillActive = loan.status == com.example.perpustakaan2.util.Constants.STATUS_AKTIF ||
                     loan.status == com.example.perpustakaan2.util.Constants.STATUS_DIPERPANJANG
@@ -61,6 +66,7 @@ class LoanAdapter(
                 binding.tvReadingProgress.text = "Terakhir dibaca: Hal ${loan.halamanTerakhir}"
                 binding.btnExtendLoan.visibility = android.view.View.GONE
             } else {
+                // Mode rak aktif: bedakan tampilan sesi kilat 2 jam dan pinjaman reguler 7 hari.
                 if (loan.tipe == com.example.perpustakaan2.util.Constants.TIPE_KILAT) {
                     val remainingMillis = loan.tanggalJatuhTempo - System.currentTimeMillis()
                     if (remainingMillis <= 0) {
@@ -86,6 +92,7 @@ class LoanAdapter(
                 binding.tvReadingProgress.text = "Progres: Halaman ${loan.halamanTerakhir} dari ${if (loan.jumlahHalaman > 0) loan.jumlahHalaman else '?'}"
                 binding.btnReturnLoan.visibility = android.view.View.VISIBLE
                 binding.btnReadLoan.text = "Lanjut Baca (Hal ${loan.halamanTerakhir})"
+                // Perpanjangan hanya tersedia untuk pinjaman reguler yang statusnya masih aktif.
                 val canExtend = loan.tipe == com.example.perpustakaan2.util.Constants.TIPE_PINJAM &&
                     loan.status == com.example.perpustakaan2.util.Constants.STATUS_AKTIF
                 binding.btnExtendLoan.visibility = if (canExtend) android.view.View.VISIBLE else android.view.View.GONE
@@ -97,6 +104,7 @@ class LoanAdapter(
                 binding.ivLoanCover.setImageResource(R.drawable.ic_book)
             }
 
+            // Hubungkan tombol baca, kembalikan/akhiri sesi, dan perpanjang ke callback.
             binding.btnReadLoan.setOnClickListener { onReadClick(loan) }
             binding.btnReturnLoan.setOnClickListener { onReturnClick?.invoke(loan) }
             binding.btnExtendLoan.setOnClickListener { onExtendClick?.invoke(loan) }

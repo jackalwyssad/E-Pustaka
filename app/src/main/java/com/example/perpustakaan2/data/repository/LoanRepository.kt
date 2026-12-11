@@ -12,6 +12,12 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
+/**
+ * Kelola alur peminjaman reguler, Baca Kilat, pengembalian, perpanjangan, progres baca, dan auto-expire.
+ * Terhubung ke koleksi Firestore `loans`, `books`, `queue`, `users`, serta `EpustakaApi` pada build protected.
+ * Dipakai di BookDetailActivity, BookshelfFragment, MainActivity, PdfReaderActivity, SecureReaderActivity,
+ * ReadingHistoryActivity, AdminLoansActivity, AdminDashboardActivity, QueueRepository, dan LibrarySyncService.
+ */
 class LoanRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
@@ -20,6 +26,7 @@ class LoanRepository(
     private val queueCollection = firestore.collection(Constants.COLLECTION_QUEUE)
     private val usersCollection = firestore.collection(Constants.COLLECTION_USERS)
 
+    // Proses pinjam reguler: lewat backend jika protectedBuild, atau cek kuota dan stok langsung di Firestore.
     suspend fun borrowBook(userId: String, book: Book, fromQueue: Boolean = false): Result<String> {
         if (EpustakaApi.protectedBuild) return libraryAction("borrow", "bookId", book.id)
             .mapCatching { it.getString("loanId") }
@@ -87,6 +94,7 @@ class LoanRepository(
             }
             bookRef.update(bookUpdates).await()
 
+            // Jika pinjam langsung tanpa klaim antrean, hapus entri antrean lama pengguna untuk buku ini.
             if (!fromQueue) {
                 try {
                     val queueDocs = queueCollection
@@ -106,6 +114,7 @@ class LoanRepository(
         }
     }
 
+    // Mulai sesi Baca Kilat berdurasi singkat dan kurangi stokSesiKilat pada dokumen buku.
     suspend fun startQuickSession(userId: String, book: Book): Result<String> {
         if (EpustakaApi.protectedBuild) return libraryAction("borrow", "bookId", book.id, "kilat")
             .mapCatching { it.getString("loanId") }
@@ -163,6 +172,7 @@ class LoanRepository(
         }
     }
 
+    // Kembalikan buku lewat transaksi supaya status tidak berubah ganda, lalu pulihkan stok dan promosikan antrean.
     suspend fun returnBook(loanId: String): Result<Unit> {
         if (EpustakaApi.protectedBuild) return libraryAction("return", "loanId", loanId).map { Unit }
         return try {
@@ -189,6 +199,7 @@ class LoanRepository(
             val bookRef = booksCollection.document(returnedLoan.bookId)
             val bookDoc = bookRef.get().await()
 
+            // Pulihkan stok sesuai tipe pinjaman (kilat atau reguler) lalu tawarkan giliran ke pengantre berikutnya.
             if (returnedLoan.tipe == Constants.TIPE_KILAT) {
                 var newKilat = 0
                 if (bookDoc.exists()) {
@@ -214,6 +225,7 @@ class LoanRepository(
         }
     }
 
+    // Auto-borrow: cari pengantre terlama yang lolos cek kuota, buat pinjaman otomatis, lalu kurangi stok.
     private suspend fun promoteNextQueuedUser(
         bookDoc: com.google.firebase.firestore.DocumentSnapshot,
         bookRef: com.google.firebase.firestore.DocumentReference,
@@ -237,6 +249,7 @@ class LoanRepository(
                     ?: Long.MAX_VALUE
             }
 
+        // Periksa pengantre secara berurutan; lewati yang sudah meminjam buku ini atau kuotanya penuh.
         val currentBook = Book.fromSnapshot(bookDoc)
         for (nextUserDoc in sortedQueue) {
             val queuedUserId = nextUserDoc.getString("userId") ?: continue
@@ -299,6 +312,7 @@ class LoanRepository(
         }
     }
 
+    // Perpanjang jatuh tempo pinjaman reguler satu kali selama tidak ada pengguna lain di antrean.
     suspend fun extendLoan(loanId: String): Result<Unit> {
         if (EpustakaApi.protectedBuild) return libraryAction("extend", "loanId", loanId).map { Unit }
         return try {
@@ -344,6 +358,7 @@ class LoanRepository(
         }
     }
 
+    // Simpan halaman terakhir dibaca dan perbarui statistik total halaman serta streak baca harian.
     suspend fun updateReadingProgress(
         loanId: String,
         userId: String,
@@ -361,6 +376,7 @@ class LoanRepository(
             }
             loansCollection.document(loanId).update(updateMap).await()
 
+            // Update statistik baca dan hitung streak harian berdasarkan selisih hari sejak terakhir membaca.
             try {
                 val userRef = usersCollection.document(userId)
                 val userDoc = userRef.get().await()
@@ -394,6 +410,7 @@ class LoanRepository(
         }
     }
 
+    // Cek semua pinjaman aktif yang sudah lewat jatuh tempo lalu kembalikan otomatis.
     suspend fun checkAndAutoExpireLoans(userId: String? = null) {
         try {
             val activeStatuses = listOf(Constants.STATUS_AKTIF, Constants.STATUS_DIPERPANJANG)
@@ -418,10 +435,12 @@ class LoanRepository(
         } catch (_: Exception) {}
     }
 
+    // Alias pengecekan kedaluwarsa yang kini ikut mencakup pinjaman reguler maupun sesi kilat.
     suspend fun checkAndAutoExpireKilatLoans(userId: String? = null) {
         checkAndAutoExpireLoans(userId)
     }
 
+    // Pantau pinjaman aktif pengguna secara realtime sambil otomatis mengembalikan yang sudah lewat tenggat.
     fun getActiveLoansFlow(userId: String): Flow<List<Loan>> = callbackFlow {
         val listener = loansCollection
             .whereEqualTo("userId", userId)
@@ -456,6 +475,7 @@ class LoanRepository(
         awaitClose { listener.remove() }
     }
 
+    // Pantau semua pinjaman aktif seluruh pengguna (untuk layar admin), urut dari jatuh tempo paling dekat.
     fun getAllActiveLoansFlow(): Flow<List<Loan>> = callbackFlow {
         val listener = loansCollection
             .whereIn("status", listOf(Constants.STATUS_AKTIF, Constants.STATUS_DIPERPANJANG))
@@ -472,6 +492,7 @@ class LoanRepository(
         awaitClose { listener.remove() }
     }
 
+    // Pantau seluruh riwayat pinjaman pengguna diurutkan dari yang terbaru.
     fun getLoanHistoryFlow(userId: String): Flow<List<Loan>> = callbackFlow {
         val listener = loansCollection
             .whereEqualTo("userId", userId)
@@ -488,6 +509,7 @@ class LoanRepository(
         awaitClose { listener.remove() }
     }
 
+    // Cari pinjaman aktif pengguna untuk satu buku; jika sudah jatuh tempo langsung kembalikan dan balas null.
     suspend fun getActiveLoanForBook(userId: String, bookId: String): Loan? {
         return try {
             val docs = loansCollection

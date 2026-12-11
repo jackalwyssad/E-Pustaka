@@ -35,6 +35,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+// Halaman utama member dengan navigasi bawah 4 tab: HomeFragment, SearchFragment, BookshelfFragment, dan ProfileFragment.
+// Memakai layout activity_main.xml dan dialog_plus_promo.xml; terhubung ke AuthRepository, LoanRepository,
+// QueueRepository, EpustakaApi (/plus), Firestore (antrean auto-pinjam), LibrarySyncService, dan ReminderWorker.
+// Membuka PlusActivity saat pengguna memilih promo E-Pustaka Plus.
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
@@ -82,6 +86,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Minta izin notifikasi di Android 13+, atau arahkan ke pengaturan kalau sebelumnya ditolak permanen.
     private fun requestNotificationPermissionOnce() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !NotificationHelper.hasNotificationPermission(this)
@@ -108,6 +113,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Pantau pinjaman aktif, antrean pengguna, dan antrean auto-pinjam untuk memicu notifikasi pengingat.
     private fun observeReminders() {
         val uid = authRepository.currentUser?.uid ?: return
         lifecycleScope.launch {
@@ -147,6 +153,7 @@ class MainActivity : AppCompatActivity() {
         autoBorrowQueueListener = null
     }
 
+    // Kirim pengingat jatuh tempo jika pinjaman reguler tersisa <= 24 jam atau sesi kilat <= 15 menit.
     private fun checkLoanReminders(loans: List<Loan>) {
         val now = System.currentTimeMillis()
         val regularThresholdMillis = 24L * Constants.MILLIS_PER_HOUR
@@ -168,6 +175,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Kirim notifikasi untuk antrean buku yang gilirannya sudah tersedia untuk diklaim.
     private fun checkQueueReminders(queues: List<QueueEntry>) {
         for (queue in queues) {
             if (queue.status == Constants.STATUS_TERSEDIA) {
@@ -176,6 +184,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Hubungkan menu navigasi bawah ke masing-masing fragment utama.
     private fun setupBottomNavigation() {
         binding.bottomNavigation.setOnItemSelectedListener { item ->
             when (item.itemId) {
@@ -200,6 +209,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Ganti fragment aktif di container lalu cek popup promo Plus saat masuk ke Beranda.
     private fun loadFragment(fragment: Fragment) {
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragmentContainer, fragment)
@@ -223,6 +233,7 @@ class MainActivity : AppCompatActivity() {
         promoDialog = null
     }
 
+    // Reset penanda promo saat aplikasi masuk background agar dicek ulang ketika dibuka lagi.
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
@@ -234,6 +245,7 @@ class MainActivity : AppCompatActivity() {
         lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !isFinishing && hasWindowFocus() &&
             authRepository.currentUser?.uid == uid && binding.bottomNavigation.selectedItemId == R.id.nav_home
 
+    // Cek status langganan di /plus lalu tampilkan popup promo ke PlusActivity khusus member non-Plus.
     private fun showPlusPromo() {
         val uid = authRepository.currentUser?.uid ?: return
         if (!EpustakaApi.configured || promoCheckedFor == uid || promoJob?.isActive == true ||
@@ -280,6 +292,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Pindah ke tab pencarian dari HomeFragment, bisa langsung aktifkan urutan terpopuler.
     fun navigateToSearch(sortByPopular: Boolean = false) {
         binding.bottomNavigation.selectedItemId = R.id.nav_search
         if (sortByPopular) {

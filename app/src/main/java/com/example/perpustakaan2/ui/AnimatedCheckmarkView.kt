@@ -18,6 +18,8 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+// Custom View animasi centang sukses dengan lingkaran memantul, riak halus, dan percikan titik.
+// Dipakai di layout dialog_payment_success.xml saat pembayaran E-Pustaka Plus berhasil (dari PlusActivity).
 class AnimatedCheckmarkView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -66,6 +68,7 @@ class AnimatedCheckmarkView @JvmOverloads constructor(
 
     private val dotAngles = floatArrayOf(-75f, -25f, 20f, 70f, 125f, 165f, 215f, 255f)
 
+    // Hitung ulang ketebalan garis dan bentuk path ikon centang mengikuti ukuran view.
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val size = min(w, h).toFloat()
@@ -83,6 +86,7 @@ class AnimatedCheckmarkView @JvmOverloads constructor(
         pathMeasure.setPath(fullCheckPath, false)
     }
 
+    // Reset semua progress lalu jalankan animasi lingkaran, riak, centang, dan percikan bersamaan.
     fun play() {
         animatorSet?.cancel()
         circleScale = 0f
@@ -136,6 +140,7 @@ class AnimatedCheckmarkView @JvmOverloads constructor(
         }
     }
 
+    // Gambar berurutan: riak luar, percikan titik, lingkaran hijau utama, lalu garis centang.
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val size = min(width, height).toFloat()
@@ -187,6 +192,7 @@ class AnimatedCheckmarkView @JvmOverloads constructor(
         }
     }
 
+    // Hentikan animator saat view dilepas dari window agar tidak menahan referensi.
     override fun onDetachedFromWindow() {
         animatorSet?.cancel()
         animatorSet = null

@@ -1,3 +1,5 @@
+// Parser kredensial Firebase Service Account dari variabel lingkungan (JSON mentah atau Base64).
+// Dipakai oleh local-server.js saat inisialisasi firebase-admin di server lokal atau Render.
 export function parseServiceAccountJson(raw) {
   const value = (raw || '').trim();
   if (!value) return null;
@@ -13,6 +15,7 @@ export function parseServiceAccountJson(raw) {
   if (!parsed || typeof parsed !== 'object' || !parsed.client_email || !parsed.private_key) {
     throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON tidak memiliki client_email atau private_key.');
   }
+  // Ubah escape literal \n dari env menjadi baris baru asli supaya kunci privat PEM bisa dibaca SDK.
   if (typeof parsed.private_key === 'string') {
     parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
   }

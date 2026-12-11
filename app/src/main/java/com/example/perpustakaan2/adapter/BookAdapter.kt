@@ -1,5 +1,8 @@
 package com.example.perpustakaan2.adapter
 
+// Adapter daftar kartu buku untuk katalog utama, pencarian, dan daftar favorit pengguna.
+// Dipakai di HomeFragment, SearchFragment, dan FavoritesActivity dengan layout item_book serta model Book.
+
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -32,6 +35,7 @@ class BookAdapter(
             binding.tvRating.text = if (book.rataRating > 0) String.format(Locale.US, "%.1f", book.rataRating) else "-"
             binding.tvRatingCount.text = "(${book.jumlahRating})"
 
+            // Tampilkan sisa stok jika masih ada, atau jumlah antrian saat stok habis.
             if (book.stokTersedia > 0) {
                 binding.tvStockStatus.text = "Tersedia: ${book.stokTersedia}/${book.stokAwal}"
                 binding.tvStockStatus.setTextColor(binding.root.context.getColor(R.color.primary))
@@ -40,6 +44,7 @@ class BookAdapter(
                 binding.tvStockStatus.setTextColor(binding.root.context.getColor(R.color.error))
             }
 
+            // Muat sampul buku lewat Coil, pakai ikon default kalau URL kosong.
             if (book.urlSampul.isNotEmpty()) {
                 binding.ivCover.load(book.urlSampul) {
                     crossfade(true)
@@ -48,6 +53,7 @@ class BookAdapter(
                 binding.ivCover.setImageResource(R.drawable.ic_book)
             }
 
+            // Buka detail buku saat kartu diklik.
             binding.cardBook.setOnClickListener {
                 onBookClick(book)
             }

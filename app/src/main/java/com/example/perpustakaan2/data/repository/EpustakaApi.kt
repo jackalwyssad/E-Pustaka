@@ -15,31 +15,43 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+/**
+ * Klien HTTP ke backend E-Pustaka untuk aksi peminjaman, reader aman, laporan admin, upload PDF, dan Plus QRIS.
+ * Terhubung ke endpoint server `BuildConfig.EPUSTAKA_API_URL` dengan token Bearer dari Firebase Auth.
+ * Dipakai oleh LoanRepository, QueueRepository, AuthRepository, SecureReaderActivity, PlusActivity,
+ * AdminReportsActivity, AdminDashboardActivity, AddEditBookActivity, BookDetailActivity, MainActivity, dan PdfReaderActivity.
+ */
 internal class EpustakaApi {
+    // Cek apakah URL backend HTTPS sudah terpasang dan apakah build wajib lewat jalur server.
     companion object {
         private val endpoint = BuildConfig.EPUSTAKA_API_URL.trimEnd('/')
         val configured: Boolean get() = endpoint.startsWith("https://")
         val protectedBuild: Boolean get() = configured || !BuildConfig.DEBUG
     }
 
+    // Kirim request GET dan parsing responsnya menjadi JSONObject.
     suspend fun get(path: String): JSONObject = JSONObject(
         request(path, null) { it.readBytes().decodeToString() }
     )
 
+    // Kirim request POST berformat JSON ke endpoint backend.
     suspend fun post(path: String, body: JSONObject = JSONObject()): JSONObject = JSONObject(
         request(path, body) { it.readBytes().decodeToString() }
     )
 
+    // Ambil bitmap satu halaman buku dari server secure reader sesuai token akses baca.
     suspend fun page(bookId: String, number: Int, access: String): Bitmap =
         request("/reader/$bookId/page/$number?access=$access", null) { input ->
             BitmapFactory.decodeStream(input) ?: throw UserMessage("Halaman belum bisa ditampilkan. Coba lagi.")
         }
 
+    // Unduh foto bukti pembayaran E-Pustaka Plus untuk diperiksa admin.
     suspend fun paymentProofImage(orderId: String): Bitmap =
         request("/admin/plus/order/$orderId/proof", null) { input ->
             BitmapFactory.decodeStream(input) ?: throw UserMessage("Foto bukti pembayaran gagal ditampilkan.")
         }
 
+    // Unggah foto bukti pembayaran JPEG ke backend dengan catatan opsional di header X-Proof-Note.
     suspend fun uploadPaymentProof(orderId: String, jpegBytes: ByteArray, note: String = ""): JSONObject {
         if (!configured) throw UserMessage("Layanan E-Pustaka belum terhubung.")
         val token = FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
@@ -73,6 +85,7 @@ internal class EpustakaApi {
         }
     }
 
+    // Streaming berkas PDF langsung ke endpoint admin agar upload file besar tetap hemat memori.
     suspend fun uploadPdf(bookId: String, file: File): JSONObject {
         if (!configured) throw UserMessage("Layanan E-Pustaka belum terhubung.")
         val token = FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
@@ -106,6 +119,7 @@ internal class EpustakaApi {
         }
     }
 
+    // Jalankan request HTTP inti dengan Firebase ID token dan ubah respons error ke ApiError.
     private suspend fun <T> request(path: String, body: JSONObject?, decode: (java.io.InputStream) -> T): T {
         if (!configured) throw UserMessage("Layanan E-Pustaka belum terhubung.")
         val token = FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
@@ -137,12 +151,14 @@ internal class EpustakaApi {
     }
 }
 
+// Exception HTTP yang otomatis menerjemahkan kode status atau pesan server ke teks siap tampil.
 internal class ApiError(
     val status: Int,
     serverMessage: String?,
     fallback: String = "Layanan belum tersedia. Coba lagi."
 ) : UserMessage(apiMessage(status, serverMessage, fallback))
 
+// Petakan pesan error dari backend dan kode HTTP ke kalimat bahasa Indonesia yang konsisten di UI.
 private fun apiMessage(status: Int, message: String?, fallback: String): String = when (message) {
     "Silakan masuk untuk membaca." -> "Silakan masuk untuk membaca."
     "Laporan hanya tersedia untuk admin.", "Harga Plus hanya dapat diubah oleh admin.",
@@ -181,6 +197,7 @@ private fun apiMessage(status: Int, message: String?, fallback: String): String 
     }
 }
 
+// Helper pemanggilan endpoint /library/action untuk borrow, return, extend, join, cancel, dan claim.
 internal suspend fun libraryAction(action: String, field: String, id: String, type: String = "pinjam"): Result<JSONObject> =
     try {
         Result.success(EpustakaApi().post("/library/action", JSONObject().apply {

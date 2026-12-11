@@ -13,9 +13,15 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
+/**
+ * Buka, cache, hitung halaman, dan render halaman berkas PDF menjadi Bitmap memakai Android PdfRenderer.
+ * Terhubung ke `CloudUploader` (konversi link unduh & OkHttpClient) dan cache lokal `pdf_cache`.
+ * Dipakai oleh PdfReaderActivity untuk membaca buku dan AddEditBookActivity untuk menghitung jumlah halaman PDF.
+ */
 class PdfRendererHelper(private val context: Context) {
 
     companion object {
+        // Buat path file cache PDF unik berdasarkan hash MD5 dari URL sumber.
         fun getCacheFileForUrl(context: Context, url: String): File {
             val cacheFolder = File(context.cacheDir, "pdf_cache").apply { mkdirs() }
             val md5 = try {
@@ -28,6 +34,7 @@ class PdfRendererHelper(private val context: Context) {
             return File(cacheFolder, "$md5.pdf")
         }
 
+        // Salin file PDF lokal ke folder cache supaya tidak perlu diunduh ulang saat dibuka kembali.
         fun saveToCache(context: Context, url: String, sourceFile: File) {
             try {
                 if (sourceFile.exists() && sourceFile.length() > 0) {
@@ -37,6 +44,7 @@ class PdfRendererHelper(private val context: Context) {
             } catch (_: Exception) {}
         }
 
+        // Hitung total halaman berkas PDF lokal secara cepat lalu langsung tutup resource-nya.
         fun countPagesInLocalFile(file: File): Int {
             if (!file.exists() || file.length() == 0L) return 0
             var pfd: ParcelFileDescriptor? = null
@@ -61,6 +69,7 @@ class PdfRendererHelper(private val context: Context) {
     var pageCount: Int = 0
         private set
 
+    // Buka PDF dari file lokal, content URI, cache, atau unduh dari URL lalu validasi header %PDF.
     suspend fun openPdfFromUrl(urlStr: String): Result<Int> = withContext(Dispatchers.IO) {
         try {
             close()
@@ -155,6 +164,7 @@ class PdfRendererHelper(private val context: Context) {
         }
     }
 
+    // Periksa 4 byte pertama berkas untuk memastikan isinya benar dokumen PDF (%PDF), bukan halaman error.
     private fun validatePdfHeader(file: File): Boolean {
         if (!file.exists() || file.length() < 4) return false
         return try {
@@ -172,6 +182,7 @@ class PdfRendererHelper(private val context: Context) {
         }
     }
 
+    // Render satu halaman PDF sesuai lebar target dengan mempertahankan rasio aspek aslinya.
     suspend fun renderPage(pageIndex: Int, targetWidth: Int = 1080): Bitmap? = withContext(Dispatchers.Default) {
         val renderer = pdfRenderer ?: return@withContext null
         if (pageIndex < 0 || pageIndex >= renderer.pageCount) return@withContext null
@@ -192,6 +203,7 @@ class PdfRendererHelper(private val context: Context) {
         }
     }
 
+    // Tutup PdfRenderer dan ParcelFileDescriptor serta bersihkan berkas sementara bila ada.
     fun close() {
         try {
             pdfRenderer?.close()

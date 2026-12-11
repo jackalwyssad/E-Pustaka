@@ -1,9 +1,13 @@
+// Handler rute pembaca buku privat (/reader/history, /reader/:id, /reader/:id/page/:n, /reader/:id/progress).
+// Dipanggil dari http-api.js, mengambil halaman lewat adapter media.js, serta mengecek hak akses Plus/pinjaman dari domain.js dan payments.js.
 import { createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { DAY, LOAN_OPEN } from './domain.js';
 import { membershipCollection } from './payments.js';
 
+// Validasi hak baca (preview 20%, plus, atau loan), simpan progres, atau kirim stream gambar halaman JPG.
 export async function readerRequest(db, openPage, req, res, path, user, mode = 'sandbox') {
+  // Daftar maksimal 30 buku terakhir yang dibaca di mode Plus
   if (path === '/reader/history' && req.method === 'GET') {
     if (!user) return res.sendStatus(401);
     const list = await db.collection('readingProgress').doc(user.uid).collection('books')
@@ -30,6 +34,7 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
     return res.status(409).json({ message: 'Halaman buku ini sedang disiapkan.' });
   }
 
+  // Mode cuplikan dibatasi 20% halaman awal; mode plus dan loan wajib login dengan masa akses aktif.
   const limit = access === 'preview' ? Math.max(1, Math.floor(total / 5)) : total;
   let endsAt = 0;
   if (access !== 'preview') {
@@ -48,6 +53,7 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
   }
   const ref = user && access !== 'preview'
     ? db.collection('readingProgress').doc(user.uid).collection('books').doc(bookId) : null;
+  // Simpan nomor halaman terakhir pengguna (serta kolom plusPage khusus riwayat mode Plus)
   if (progress) {
     const current = req.body?.page;
     if (!ref || !Number.isInteger(current) || current < 1 || current > limit) return res.sendStatus(400);
@@ -57,6 +63,7 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
     }, { merge: true });
     return res.json({ saved: true });
   }
+  // Jika tidak meminta nomor halaman, kembalikan metadata akses dan halaman terakhir yang tersimpan
   if (!page) {
     const progressDoc = ref ? await ref.get() : null;
     return res.json({
@@ -68,6 +75,7 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
   if (Number(page) > limit) return res.sendStatus(403);
   const image = await openPage(`books/${bookId}/${version}/${page}.jpg`);
   if (!image) return res.status(404).json({ message: 'Halaman belum tersedia.' });
+  // Catat pembacaan unik harian (WIB) untuk statistik pembaca Plus tanpa menggandakan dokumen di hari yang sama.
   if (access === 'plus') {
     const id = createHash('sha256').update(JSON.stringify([
       user.uid, bookId, Math.floor((now + 7 * 3_600_000) / DAY)

@@ -19,6 +19,12 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
+/**
+ * Kelola katalog buku, ulasan dan rating, favorit pengguna, stok dinamis, serta penyalinan berkas lokal.
+ * Terhubung ke koleksi Firestore `books`, `categories`, `reviews`, `favorites`, `users`, `loans`, dan `queue`.
+ * Dipakai di HomeFragment, SearchFragment, BookshelfFragment, BookDetailActivity, AddEditBookActivity,
+ * AdminDashboardActivity, FavoritesActivity, PdfReaderActivity, dan QueueRepository.
+ */
 class BookRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
@@ -28,6 +34,7 @@ class BookRepository(
     private val favoritesCollection = firestore.collection(Constants.COLLECTION_FAVORITES)
     private val usersCollection = firestore.collection(Constants.COLLECTION_USERS)
 
+    // Pantau daftar buku secara realtime; pakai DummyData jika koleksi masih kosong atau gagal dimuat.
     fun getBooksFlow(): Flow<List<Book>> = callbackFlow {
         val listener = booksCollection.addSnapshotListener { snapshot, error ->
             if (error != null) {
@@ -47,6 +54,7 @@ class BookRepository(
         awaitClose { listener.remove() }
     }
 
+    // Ambil detail satu buku dari Firestore dengan fallback ke DummyData jika belum tersedia di server.
     suspend fun getBookById(bookId: String): Result<Book> {
         return try {
             val doc = booksCollection.document(bookId).get().await()
@@ -61,6 +69,7 @@ class BookRepository(
         }
     }
 
+    // Masukkan data contoh kategori dan buku ke Firestore sekaligus dalam satu write batch.
     suspend fun seedDummyDataToFirestore(): Result<Unit> {
         return try {
             val batch = firestore.batch()
@@ -82,6 +91,7 @@ class BookRepository(
         }
     }
 
+    // Salin berkas pilihan pengguna (sampul atau PDF) dari content URI ke direktori internal aplikasi.
     suspend fun saveOrUploadFile(
         context: Context,
         uri: Uri,
@@ -103,6 +113,7 @@ class BookRepository(
         }
     }
 
+    // Simpan buku baru ke Firestore dan isi stok tersedia serta waktu unggah default bila kosong.
     suspend fun addBook(book: Book): Result<String> {
         return try {
             val docRef = if (book.id.isNotBlank()) booksCollection.document(book.id) else booksCollection.document()
@@ -118,6 +129,7 @@ class BookRepository(
         }
     }
 
+    // Timpa dokumen buku sesuai hasil perubahan dari form admin.
     suspend fun updateBook(book: Book): Result<Unit> {
         return try {
             booksCollection.document(book.id).set(book).await()
@@ -127,6 +139,7 @@ class BookRepository(
         }
     }
 
+    // Hapus buku lalu hentikan pinjaman aktif dan bersihkan antrean yang terkait.
     suspend fun deleteBook(bookId: String): Result<Unit> {
         return try {
             // 1. Hapus dokumen buku utama
@@ -169,6 +182,7 @@ class BookRepository(
         }
     }
 
+    // Simpan jumlah halaman terbaru hasil pembacaan PDF ke dokumen buku.
     suspend fun updateBookPageCount(bookId: String, totalPages: Int): Result<Unit> {
         return try {
             booksCollection.document(bookId).update("jumlahHalaman", totalPages).await()
@@ -178,6 +192,7 @@ class BookRepository(
         }
     }
 
+    // Tambah stok tersedia secara dinamis lewat transaksi jika antrean melewati ambang batas.
     suspend fun recalculateDynamicStock(bookId: String): Result<Unit> {
         return try {
             firestore.runTransaction { transaction ->
@@ -203,6 +218,7 @@ class BookRepository(
         }
     }
 
+    // Pantau ulasan buku secara realtime, lalu perkaya nama dan foto profil terbaru dari koleksi users.
     fun getReviewsFlow(bookId: String): Flow<List<Review>> = callbackFlow {
         var enrichJob: Job? = null
         val listener = reviewsCollection.whereEqualTo("bookId", bookId)
@@ -217,6 +233,7 @@ class BookRepository(
 
                 trySend(rawList.sortedByDescending { it.tanggal })
 
+                // Ambil profil terbaru pengulas di background supaya perubahan nama atau foto langsung ikut tampil.
                 enrichJob?.cancel()
                 enrichJob = launch(Dispatchers.IO) {
                     val userIds = rawList.map { it.userId }.filter { it.isNotBlank() }.distinct()
@@ -252,6 +269,7 @@ class BookRepository(
         }
     }
 
+    // Tambah ulasan hanya jika pengguna pernah meminjam buku atau memakai Baca Kilat.
     suspend fun addReview(review: Review): Result<Unit> {
         return try {
             val loanDocs = firestore.collection(Constants.COLLECTION_LOANS)
@@ -278,6 +296,7 @@ class BookRepository(
         }
     }
 
+    // Ubah rating dan isi ulasan setelah memastikan pemanggil adalah pemilik ulasan tersebut.
     suspend fun updateReview(reviewId: String, bookId: String, userId: String, newRating: Int, newUlasan: String): Result<Unit> {
         return try {
             val reviewRef = reviewsCollection.document(reviewId)
@@ -303,6 +322,7 @@ class BookRepository(
         }
     }
 
+    // Hapus ulasan milik sendiri lalu hitung ulang rata-rata rating buku.
     suspend fun deleteReview(reviewId: String, bookId: String, userId: String): Result<Unit> {
         return try {
             val reviewRef = reviewsCollection.document(reviewId)
@@ -323,6 +343,7 @@ class BookRepository(
         }
     }
 
+    // Hitung ulang total dan rata-rata rating buku dari seluruh ulasan yang tersimpan.
     private suspend fun recalculateBookRating(bookId: String) {
         try {
             val reviewsSnapshot = reviewsCollection.whereEqualTo("bookId", bookId).get().await()
@@ -350,6 +371,7 @@ class BookRepository(
         } catch (_: Exception) {}
     }
 
+    // Tambah atau hapus buku dari favorit pengguna, lalu kembalikan status favorit terbarunya.
     suspend fun toggleFavorite(userId: String, bookId: String): Result<Boolean> {
         return try {
             val query = favoritesCollection
@@ -378,6 +400,7 @@ class BookRepository(
         }
     }
 
+    // Cek sekali apakah buku sedang ada di daftar favorit pengguna.
     suspend fun isBookFavorite(userId: String, bookId: String): Boolean {
         return try {
             val query = favoritesCollection
@@ -391,6 +414,7 @@ class BookRepository(
         }
     }
 
+    // Pantau status favorit satu buku secara realtime untuk tombol bookmark di detail buku.
     fun isFavoriteFlow(userId: String, bookId: String): Flow<Boolean> = callbackFlow {
         val listener = favoritesCollection
             .whereEqualTo("userId", userId)
@@ -406,6 +430,7 @@ class BookRepository(
         awaitClose { listener.remove() }
     }
 
+    // Pantau daftar ID buku favorit milik pengguna secara realtime.
     fun getUserFavoriteBookIdsFlow(userId: String): Flow<List<String>> = callbackFlow {
         val listener = favoritesCollection.whereEqualTo("userId", userId)
             .addSnapshotListener { snapshot, error ->

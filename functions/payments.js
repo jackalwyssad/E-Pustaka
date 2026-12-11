@@ -1,3 +1,5 @@
+// Layanan inti pembayaran QRIS dan langganan E-Pustaka Plus (konektor Midtrans sandbox, order, rekonsiliasi, konfirmasi manual, dan bukti bayar).
+// Dipakai oleh apiqris.js, index.js, http-api.js, reader.js, dan reports.js, serta memakai aturan periode dari domain.js.
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { MAX_QRIS_TOTAL, MIN_PLUS_PRICE, PRICE, creditPeriods, paymentStatus } from './domain.js';
 
@@ -5,6 +7,7 @@ const BASE = 'https://api.sandbox.midtrans.com';
 const OPEN = ['creating', 'pending', 'syncing'];
 const QR_LIFETIME = 15 * 60_000;
 
+// Adapter pembayaran QRIS khusus Midtrans sandbox (charge, cek status, normalisasi, dan verifikasi signature SHA-512).
 export function sandboxPayments(db, key, request = fetch) {
   const enabled = process.env.ENABLE_QRIS_SANDBOX === 'true' && Boolean(key);
 
@@ -61,6 +64,7 @@ export function sandboxPayments(db, key, request = fetch) {
   });
 }
 
+// Mesin layanan langganan Plus berbasis Firestore yang bisa dipasangkan ke provider Midtrans maupun APIQris.
 export function paymentService(db, provider, defaultPrice = PRICE) {
   const { name, mode, checkout } = provider;
   const orders = db.collection('paymentOrders');
@@ -87,6 +91,7 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
     return priceDetails(price);
   }
 
+  // Ambil ringkasan status Plus pengguna, tagihan QRIS aktif (jika ada), dan 20 riwayat transaksi terakhir.
   async function state(uid) {
     const [membership, customer, history, setting] = await Promise.all([
       members.doc(uid).get(),
@@ -108,6 +113,7 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
     };
   }
 
+  // Buat pesanan QRIS baru secara atomik atau pakai ulang order pending yang belum kedaluwarsa untuk mencegah tagihan ganda.
   async function create(uid, expectedPrice) {
     if (!checkout) return null;
     const customerRef = customers.doc(customerId(uid));
@@ -150,7 +156,7 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
         }
         await reconcile(order.id, uid, true);
       } catch {
-        // The same order ID is reused on retry if the provider accepted the charge before a timeout.
+        // ID pesanan yang sama dipakai ulang saat coba lagi jika provider sebenarnya sudah sempat menerima tagihan sebelum timeout.
       }
     } else if (order.expiresAt <= Date.now()) {
       await reconcile(order.id, uid);
@@ -158,6 +164,7 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
     return publicOrder((await orders.doc(order.id).get()).data());
   }
 
+  // Cek status pesanan langsung ke provider dengan cooldown (1 detik untuk cek manual, 3 detik untuk polling biasa).
   async function reconcile(id, uid, force = false, manual = false) {
     if (!provider.enabled || !/^ep-[\da-f-]{36}$/.test(id)) return null;
     const ref = orders.doc(id);
@@ -198,6 +205,7 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
     return publicOrder((await ref.get()).data());
   }
 
+  // Terapkan status hasil provider ke Firestore secara atomik, cegah duplikasi referensi transaksi, dan hitung ulang masa aktif Plus.
   async function applyStatus(orderRef, source) {
     await db.runTransaction(async tx => {
       const snapshot = await tx.get(orderRef);
@@ -259,9 +267,10 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
     });
   }
 
+  // Terima notifikasi webhook dari provider, pastikan signature valid, lalu paksa rekonsiliasi order terkait.
   async function webhook(payload, headers = {}) {
     if (!payload || !provider.authentic(payload, headers)) return false;
-    // APIQris sends a signed ping from the dashboard before checkout is ready.
+    // APIQris mengirim ping bertanda tangan dari dashboard sebelum checkout diaktifkan.
     if (name === 'apiqris' && payload.event === 'ping') return true;
     if (!provider.enabled) return false;
     const orderId = name === 'apiqris'
@@ -271,6 +280,7 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
     return true;
   }
 
+  // Sapu hingga 40 order terbuka yang waktunya dicek ulang (dijalankan cron 5 menit per batch 5 order).
   async function refreshPending() {
     if (!provider.enabled) return;
     let query = orderScope().where('status', 'in', OPEN);
@@ -282,6 +292,7 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
     }
   }
 
+  // Konfirmasi pembayaran secara manual oleh admin, aktifkan/perpanjang masa Plus 30 hari, dan tutup openOrder pengguna.
   async function confirmManual(id, adminUid) {
     if (!/^ep-[\da-f-]{36}$/.test(id || '')) return null;
     const orderRef = orders.doc(id);
@@ -346,6 +357,7 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
     return publicOrder(updated);
   }
 
+  // Validasi header JPEG (maks 5 MB), simpan foto bukti pembayaran ke storage privat, dan catat metadatanya di pesanan.
   async function submitProof(id, uid, jpegBuffer, note, saveProof) {
     if (!/^ep-[\da-f-]{36}$/.test(id || '')) return null;
     if (!Buffer.isBuffer(jpegBuffer) || jpegBuffer.length === 0) {
@@ -390,6 +402,7 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
     return order.proofKey;
   }
 
+  // Catat alasan penolakan bukti pembayaran oleh admin agar anggota diminta mengunggah ulang foto yang sesuai.
   async function rejectProof(id, adminUid, reason = '') {
     if (!/^ep-[\da-f-]{36}$/.test(id || '')) return null;
     const orderRef = orders.doc(id);
@@ -424,6 +437,7 @@ function serviceTime(value) {
   return typeof value === 'string' ? Date.parse(value.replace(' ', 'T') + '+07:00') : 0;
 }
 
+// Saring field pesanan yang aman dikirim ke klien (tautan QR hanya tampil selama status pending dan belum kedaluwarsa).
 function publicOrder(order) {
   if (!order) return null;
   const {

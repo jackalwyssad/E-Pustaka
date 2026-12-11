@@ -16,6 +16,9 @@ import com.example.perpustakaan2.util.Constants
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+// Halaman pemantauan semua peminjaman buku yang sedang aktif untuk admin.
+// Memakai layout activity_admin_loans.xml dengan AdminLoanAdapter, terhubung ke LoanRepository dan UserRepository.
+// Dibuka dari AdminDashboardActivity dan menyediakan aksi kembalikan paksa per pinjaman.
 class AdminLoansActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityAdminLoansBinding
@@ -38,6 +41,7 @@ class AdminLoansActivity : AppCompatActivity() {
         binding.toolbarAdminLoans.setNavigationOnClickListener { finish() }
     }
 
+    // Pasang list pinjaman aktif dengan aksi kembalikan paksa per baris.
     private fun setupRecyclerView() {
         adapter = AdminLoanAdapter { loan ->
             showForceReturnDialog(loan)
@@ -48,6 +52,7 @@ class AdminLoansActivity : AppCompatActivity() {
         }
     }
 
+    // Ambil peta nama pengguna dan daftar pinjaman aktif secara real-time.
     private fun observeData() {
         lifecycleScope.launch {
             userRepository.getAllUsersFlow().collectLatest { users ->
@@ -67,6 +72,7 @@ class AdminLoansActivity : AppCompatActivity() {
         }
     }
 
+    // Konfirmasi admin sebelum memaksa pengembalian buku yang sedang dipinjam.
     private fun showForceReturnDialog(loan: Loan) {
         val borrower = userNames[loan.userId]?.takeIf { it.isNotBlank() } ?: loan.userId
         AlertDialog.Builder(this)

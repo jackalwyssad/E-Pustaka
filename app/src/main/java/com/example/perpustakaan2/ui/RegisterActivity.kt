@@ -1,3 +1,5 @@
+// Halaman pendaftaran akun anggota baru E-Pustaka.
+// Terhubung ke AuthRepository.register untuk pembuatan akun Firebase Auth, profil Firestore, dan pengiriman email verifikasi.
 package com.example.perpustakaan2.ui
 
 import com.example.perpustakaan2.util.Constants
@@ -23,6 +25,7 @@ class RegisterActivity : AppCompatActivity() {
         setupListeners()
     }
 
+    // Validasi input formulir pendaftaran lalu kirim permintaan registrasi akun baru.
     private fun setupListeners() {
         binding.btnRegister.setOnClickListener {
             val name = binding.etNama.text.toString().trim()

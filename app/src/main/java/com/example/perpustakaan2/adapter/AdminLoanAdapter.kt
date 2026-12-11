@@ -1,5 +1,9 @@
 package com.example.perpustakaan2.adapter
 
+// Adapter daftar peminjaman aktif yang dipantau dari sisi admin.
+// Dipakai di AdminLoansActivity dengan layout item_admin_loan dan model Loan.
+// Menampilkan nama peminjam, sisa waktu pinjam, progres baca, serta tombol paksa kembalikan.
+
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -21,6 +25,7 @@ class AdminLoanAdapter(
     private var userNames: Map<String, String> = emptyMap()
     private val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("id-ID"))
 
+    // Perbarui peta userId -> nama peminjam lalu muat ulang tampilan daftar.
     fun updateUserNames(names: Map<String, String>) {
         userNames = names
         notifyDataSetChanged()
@@ -42,6 +47,7 @@ class AdminLoanAdapter(
         fun bind(loan: Loan) {
             binding.tvAdminLoanTitle.text = loan.judulBuku
 
+            // Pakai nama asli peminjam kalau tersedia, kalau belum fallback ke userId.
             val borrower = userNames[loan.userId]?.takeIf { it.isNotBlank() } ?: loan.userId
             binding.tvAdminLoanBorrower.text = "Peminjam: $borrower"
 
@@ -51,6 +57,7 @@ class AdminLoanAdapter(
                 else -> "Reguler 7 Hari"
             }
 
+            // Hitung sisa waktu sesi kilat (jam/menit) atau jatuh tempo pinjaman reguler (hari).
             val remainingMillis = loan.tanggalJatuhTempo - System.currentTimeMillis()
             binding.tvAdminLoanDueDate.text = if (loan.tipe == Constants.TIPE_KILAT) {
                 if (remainingMillis <= 0L) {
@@ -79,6 +86,7 @@ class AdminLoanAdapter(
                 binding.ivAdminLoanCover.setImageResource(R.drawable.ic_book)
             }
 
+            // Pemicu pengembalian paksa oleh admin.
             binding.btnForceReturn.setOnClickListener {
                 onForceReturnClick(loan)
             }

@@ -19,6 +19,9 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+// Kumpulan helper format UI (konversi dp, rupiah, waktu WIB) dan kerangka halaman programatik FeaturePage.
+// Tidak memakai layout XML karena menyusun MaterialToolbar, ScrollView, kartu, dan tombol langsung di kode.
+// Helper rupiah() dan timeWib() dipakai oleh AdminDashboardActivity, AdminReportsActivity, MainActivity, dan PlusActivity.
 internal fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
 internal val indonesia = Locale.forLanguageTag("id-ID")
@@ -31,6 +34,7 @@ internal fun rupiah(value: Long): String = NumberFormat.getCurrencyInstance(indo
 internal fun timeWib(value: Long): String =
     SimpleDateFormat("d MMM yyyy, HH:mm 'WIB'", indonesia).apply { timeZone = jakarta }.format(Date(value))
 
+// Kerangka halaman vertikal sederhana dengan toolbar kembali, ScrollView, dan helper tambah komponen.
 internal class FeaturePage(private val activity: AppCompatActivity, title: String) {
     val root = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -60,6 +64,7 @@ internal class FeaturePage(private val activity: AppCompatActivity, title: Strin
         }
     }
 
+    // Tambah TextView biasa atau heading ke container pilihan.
     fun text(value: String, heading: Boolean = false, parent: LinearLayout = content): TextView =
         TextView(activity).apply {
             text = value
@@ -72,6 +77,7 @@ internal class FeaturePage(private val activity: AppCompatActivity, title: Strin
             parent.addView(this, rowParams())
         }
 
+    // Tambah tombol Material bergaya utama atau sekunder dengan aksi klik.
     fun button(value: String, primary: Boolean = false, action: () -> Unit): MaterialButton =
         MaterialButton(activity, null, com.google.android.material.R.attr.materialButtonStyle).apply {
             text = value
@@ -86,6 +92,7 @@ internal class FeaturePage(private val activity: AppCompatActivity, title: Strin
             content.addView(this, rowParams())
         }
 
+    // Buat kartu berisi beberapa baris teks (pasangan teks dan penanda heading).
     fun card(lines: List<Pair<String, Boolean>>) {
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL

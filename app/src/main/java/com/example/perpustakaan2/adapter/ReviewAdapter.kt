@@ -1,5 +1,9 @@
 package com.example.perpustakaan2.adapter
 
+// Adapter daftar ulasan dan rating pembaca pada halaman detail buku.
+// Dipakai di BookDetailActivity dengan layout item_review dan model Review.
+// Menampilkan menu edit/hapus khusus untuk ulasan milik pengguna yang sedang login.
+
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -33,6 +37,7 @@ class ReviewAdapter(
             val dateFormat = SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID"))
             binding.tvReviewDate.text = dateFormat.format(Date(review.createdAt))
 
+            // Muat foto profil berbentuk lingkaran, pakai ikon default kalau tidak ada.
             if (review.userPhotoUrl.isNotBlank()) {
                 binding.ivReviewUserAvatar.load(review.userPhotoUrl) {
                     crossfade(true)
@@ -44,10 +49,12 @@ class ReviewAdapter(
                 binding.ivReviewUserAvatar.setImageResource(R.drawable.ic_person)
             }
 
+            // Badge "Anda" dan menu opsi cuma muncul untuk ulasan milik pengguna aktif.
             val isOwner = currentUserId.isNotBlank() && review.userId == currentUserId
             binding.tvYouBadge.visibility = if (isOwner) View.VISIBLE else View.GONE
             binding.btnReviewMenu.visibility = if (isOwner) View.VISIBLE else View.GONE
 
+            // Pasang popup menu edit/hapus hanya pada pemilik ulasan agar tidak terpicu di item hasil recycle.
             if (isOwner) {
                 binding.btnReviewMenu.setOnClickListener { view ->
                     val popup = PopupMenu(view.context, view)

@@ -47,6 +47,10 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
 
+// Form tambah dan edit data buku untuk admin, termasuk unggah sampul dan file PDF.
+// Memakai layout activity_add_edit_book.xml dan terhubung ke BookRepository, CategoryRepository,
+// CloudUploader, Firebase Storage/Firestore (koleksi bookMedia), serta EpustakaApi untuk terbit PDF privat.
+// Dibuka dari AdminDashboardActivity (mode tambah baru atau edit lewat EXTRA_BOOK_ID).
 class AddEditBookActivity : AppCompatActivity() {
 
     companion object {
@@ -99,6 +103,7 @@ class AddEditBookActivity : AppCompatActivity() {
         loadCategoriesAndBook()
     }
 
+    // Atur judul toolbar dan label tombol sesuai mode tambah atau edit.
     private fun setupToolbar() {
         val isEdit = !editingBookId.isNullOrBlank()
         binding.toolbarAddEdit.title = if (isEdit) "Edit Buku" else "Tambah Buku"
@@ -108,6 +113,7 @@ class AddEditBookActivity : AppCompatActivity() {
         binding.btnHeaderActionIcon.setOnClickListener { saveBook() }
     }
 
+    // Pasang aksi pilih gambar/PDF, preview URL langsung, dan tombol simpan atau reset.
     private fun setupListeners() {
         binding.cardPickCover.setOnClickListener {
             pickImageLauncher.launch(arrayOf("image/*"))
@@ -162,6 +168,7 @@ class AddEditBookActivity : AppCompatActivity() {
         }
     }
 
+    // Kosongkan semua field form dan bersihkan file PDF sementara di cache.
     private fun resetForm() {
         binding.etBookTitle.setText("")
         binding.etBookAuthor.setText("")
@@ -178,6 +185,7 @@ class AddEditBookActivity : AppCompatActivity() {
         binding.layoutCoverPlaceholder.visibility = View.VISIBLE
     }
 
+    // Muat daftar kategori ke spinner, lalu isi field form kalau sedang mode edit.
     private fun loadCategoriesAndBook() {
         lifecycleScope.launch {
             val cats = categoryRepository.getCategoriesFlow().firstOrNull() ?: emptyList()
@@ -205,6 +213,7 @@ class AddEditBookActivity : AppCompatActivity() {
         }
     }
 
+    // Tampilkan detail buku yang sudah ada ke form, termasuk status PDF privat di server.
     private fun bindExistingBook(book: Book) {
         binding.etBookTitle.setText(book.judul)
         binding.etBookAuthor.setText(book.penulis)
@@ -256,6 +265,7 @@ class AddEditBookActivity : AppCompatActivity() {
         }
     }
 
+    // Kunci tombol interaksi selama proses kompresi atau unggah sedang berjalan.
     private fun setUploadProgress(isLoading: Boolean, message: String = "") {
         binding.layoutUploadProgress.visibility = if (isLoading) View.VISIBLE else View.GONE
         binding.tvUploadProgress.text = message
@@ -265,6 +275,7 @@ class AddEditBookActivity : AppCompatActivity() {
         binding.cardPickPdf.isEnabled = !isLoading
     }
 
+    // Kompres foto sampul pilihan admin lalu unggah ke CloudUploader (fallback ke Firebase Storage).
     private fun handlePickedImage(uri: Uri) {
         setUploadProgress(true, "Mengompresi dan mengunggah sampul...")
         lifecycleScope.launch {
@@ -399,6 +410,7 @@ class AddEditBookActivity : AppCompatActivity() {
         return rotated
     }
 
+    // Baca gambar dari Uri, perbaiki rotasi EXIF, kecilkan maksimal 600px, lalu simpan jadi JPEG.
     private fun compressCoverImage(uri: Uri, targetFile: File) {
         val rawTemp = File(cacheDir, "raw_cover_${System.currentTimeMillis()}.tmp")
         try {
@@ -476,6 +488,7 @@ class AddEditBookActivity : AppCompatActivity() {
         }
     }
 
+    // Cek header dan ukuran PDF, hitung halaman, lalu simpan lokal (protected) atau unggah ke cloud.
     private fun handlePickedPdf(uri: Uri) {
         if (EpustakaApi.protectedBuild) {
             setUploadProgress(true, "Memeriksa berkas PDF...")
@@ -581,6 +594,7 @@ class AddEditBookActivity : AppCompatActivity() {
         }
     }
 
+    // Deteksi jumlah halaman PDF otomatis dari URL input dengan jeda 400ms.
     private fun detectPdfPages(source: String) {
         if (source.isBlank()) return
         detectPagesJob?.cancel()
@@ -601,6 +615,7 @@ class AddEditBookActivity : AppCompatActivity() {
         }
     }
 
+    // Validasi input, simpan metadata buku ke Firestore, lalu terbitkan PDF privat ke EpustakaApi jika ada.
     private fun saveBook() {
         val title = binding.etBookTitle.text.toString().trim()
         val author = binding.etBookAuthor.text.toString().trim()

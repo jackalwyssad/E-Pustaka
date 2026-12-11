@@ -1,3 +1,5 @@
+// Pembuat file Excel (.xlsx) murni berbasis ZipOutputStream dan XML OOXML tanpa pustaka eksternal.
+// Dipakai fitur ekspor laporan admin (AdminReportsActivity) untuk membungkus data ReportSheet ke format spreadsheet siap buka.
 package com.example.perpustakaan2.ui
 
 import java.io.OutputStream
@@ -26,7 +28,7 @@ private const val LINKS = "http://schemas.openxmlformats.org/officeDocument/2006
 private const val PACKAGE = "http://schemas.openxmlformats.org/package/2006"
 private val excelEscape = Regex("_(?=x[0-9a-fA-F]{4}_)")
 
-// Style indices matching xl/styles.xml <cellXfs>
+// Urutan indeks style yang harus sama persis dengan susunan <cellXfs> di xl/styles.xml
 private const val STYLE_DEFAULT = 0
 private const val STYLE_TITLE = 1
 private const val STYLE_SUBTITLE = 2
@@ -55,6 +57,7 @@ private const val STYLE_BADGE_LOAN = 24
 private const val STYLE_EMPTY_ROW = 25
 private const val STYLE_FOOTER = 26
 
+// Tulis seluruh paket arsip .xlsx (content types, relasi, workbook, style, dan tiap worksheet) ke OutputStream.
 internal fun writeReportWorkbook(output: OutputStream, sheets: List<ReportSheet>) {
     require(sheets.isNotEmpty())
     ZipOutputStream(output).use { zip ->
@@ -109,15 +112,16 @@ internal fun writeReportWorkbook(output: OutputStream, sheets: List<ReportSheet>
     }
 }
 
+// Bangun xl/styles.xml: format angka Rupiah/ribuan, palet font, warna fill, border, dan daftar 27 cellXfs.
 private fun Appendable.writeStylesXml() {
     append("<styleSheet xmlns=\"$MAIN\">")
-    // 1. Custom number formats (164 = Rupiah, 165 = integer with thousands separator)
+    // 1. Format angka kustom (164 = Rupiah, 165 = bilangan bulat dengan pemisah ribuan)
     append("<numFmts count=\"2\">")
     append("<numFmt numFmtId=\"164\" formatCode=\"&quot;Rp &quot;#,##0;-&quot;Rp &quot;#,##0;&quot;Rp &quot;0\"/>")
     append("<numFmt numFmtId=\"165\" formatCode=\"#,##0\"/>")
     append("</numFmts>")
 
-    // 2. Fonts (0..11) — Warm Editorial Library palette
+    // 2. Daftar font (0..11) dengan palet warna maroon dan netral
     append("<fonts count=\"12\">")
     append("<font><sz val=\"10\"/><color rgb=\"FF2D1B1E\"/><name val=\"Calibri\"/></font>")                         // 0: Body
     append("<font><b/><sz val=\"14\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font>")                      // 1: Banner Title
@@ -133,7 +137,7 @@ private fun Appendable.writeStylesXml() {
     append("<font><b/><sz val=\"9.5\"/><color rgb=\"FF4E4245\"/><name val=\"Calibri\"/></font>")                     // 11: Status Neutral
     append("</fonts>")
 
-    // 3. Fills (0 = none, 1 = gray125 MANDATORY for Excel; 2..11 custom)
+    // 3. Daftar fill (indeks 0 none dan 1 gray125 wajib ada di Excel, 2..11 warna kustom)
     append("<fills count=\"12\">")
     append("<fill><patternFill patternType=\"none\"/></fill>")                                                       // 0
     append("<fill><patternFill patternType=\"gray125\"/></fill>")                                                    // 1
@@ -149,7 +153,7 @@ private fun Appendable.writeStylesXml() {
     append("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFF1ECE8\"/><bgColor indexed=\"64\"/></patternFill></fill>") // 11: Soft Gray
     append("</fills>")
 
-    // 4. Borders (0..5)
+    // 4. Daftar border (0..5) untuk grid tabel dan aksen garis bawah header
     append("<borders count=\"6\">")
     append("<border><left/><right/><top/><bottom/><diagonal/></border>") // 0: None
     append("<border>") // 1: Standard soft grid
@@ -174,10 +178,10 @@ private fun Appendable.writeStylesXml() {
     append("<diagonal/></border>")
     append("</borders>")
 
-    // 5. Base styleXfs
+    // 5. Style dasar bawaan
     append("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>")
 
-    // 6. Cell formats (0..26)
+    // 6. Kombinasi format sel (0..26) sesuai konstanta STYLE_* di atas
     append("<cellXfs count=\"27\">")
     appendXf(0, 0, 0, 0, align = "left")                                                     // 0: DEFAULT
     appendXf(0, 1, 2, 2, align = "left", indent = 1)                                         // 1: TITLE
@@ -208,7 +212,7 @@ private fun Appendable.writeStylesXml() {
     appendXf(0, 7, 11, 1, align = "left", indent = 1)                                        // 26: FOOTER
     append("</cellXfs>")
 
-    // 7. Named built-in cell style
+    // 7. Nama style bawaan Normal
     append("<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>")
     append("</styleSheet>")
 }
@@ -234,12 +238,13 @@ private fun Appendable.appendXf(
     append("/></xf>")
 }
 
+// Tulis satu lembar kerja lengkap: lebar kolom otomatis, banner judul, ringkasan KPI, tabel rincian, AutoFilter, dan mergeCells.
 private fun Appendable.writeWorksheet(sheet: ReportSheet, isFirst: Boolean) {
     val colCount = maxOf(sheet.columns.size, 2)
     val lastCol = columnName(colCount - 1)
     val merges = mutableListOf<String>()
 
-    // Filter out redundant manual "Indikator"/"Nilai" row if caller included one
+    // Saring baris header "Indikator"/"Nilai" jika pemanggil sudah menyertakannya agar tidak dobel
     val summaryItems = sheet.summary.filterNot { row ->
         row.getOrNull(0)?.toString().equals("Indikator", ignoreCase = true) &&
             row.getOrNull(1)?.toString().equals("Nilai", ignoreCase = true)
@@ -252,7 +257,7 @@ private fun Appendable.writeWorksheet(sheet: ReportSheet, isFirst: Boolean) {
     append(" workbookViewId=\"0\"/></sheetViews>")
     append("<sheetFormatPr defaultRowHeight=\"21\"/>")
 
-    // Smart column widths accounting for headers, summary KPIs, and Rupiah formatting
+    // Hitung lebar kolom otomatis berdasarkan header, ringkasan, dan panjang isi termasuk format Rupiah
     append("<cols>")
     for (col in 0 until colCount) {
         val headerLen = sheet.columns.getOrNull(col)?.length ?: 0
@@ -289,23 +294,23 @@ private fun Appendable.writeWorksheet(sheet: ReportSheet, isFirst: Boolean) {
     append("<sheetData>")
     var rowNum = 1
 
-    // Row 1: Editorial Maroon Title Banner
+    // Baris 1: banner judul maroon yang digabung selebar tabel
     writeMergedBannerRow(rowNum, colCount, sheet.title, STYLE_TITLE, height = 34.0)
     merges.add("A$rowNum:$lastCol$rowNum")
     rowNum++
 
-    // Optional Row 2: Heritage Gold Subtitle Bar
+    // Baris 2 (opsional): subjudul periode laporan
     if (sheet.subtitle.isNotBlank()) {
         writeMergedBannerRow(rowNum, colCount, sheet.subtitle, STYLE_SUBTITLE, height = 22.0)
         merges.add("A$rowNum:$lastCol$rowNum")
         rowNum++
     }
 
-    // Breathing spacer
+    // Baris kosong pemisah
     append("<row r=\"$rowNum\" ht=\"10\" customHeight=\"1\"/>")
     rowNum++
 
-    // Summary KPI Section
+    // Bagian ringkasan indikator utama (KPI)
     if (summaryItems.isNotEmpty()) {
         val summarySpan = minOf(2, colCount)
         writeMergedBannerRow(rowNum, summarySpan, "RINGKASAN INDIKATOR", STYLE_SECTION, height = 23.0)
@@ -344,17 +349,17 @@ private fun Appendable.writeWorksheet(sheet: ReportSheet, isFirst: Boolean) {
             rowNum++
         }
 
-        // Spacer before detail table
+        // Baris pemisah sebelum tabel rincian
         append("<row r=\"$rowNum\" ht=\"14\" customHeight=\"1\"/>")
         rowNum++
     }
 
-    // Detail Section Header
+    // Judul bagian tabel rincian
     writeMergedBannerRow(rowNum, colCount, sheet.detailTitle, STYLE_SECTION, height = 23.0)
     merges.add("A$rowNum:$lastCol$rowNum")
     rowNum++
 
-    // Detail Table Header Row (target of AutoFilter)
+    // Baris header tabel rincian (dipakai sebagai batas atas AutoFilter)
     val detailHeaderRow = rowNum
     val headerStyles = sheet.columns.indices.map { col ->
         when {
@@ -366,7 +371,7 @@ private fun Appendable.writeWorksheet(sheet: ReportSheet, isFirst: Boolean) {
     writeStyledRow(rowNum, sheet.columns, headerStyles, height = 26.0)
     rowNum++
 
-    // Detail Data Rows
+    // Isi baris data rincian dengan warna belang (zebra)
     if (sheet.rows.isEmpty()) {
         writeMergedBannerRow(rowNum, colCount, "Belum ada data tercatat pada periode ini.", STYLE_EMPTY_ROW, height = 26.0)
         merges.add("A$rowNum:$lastCol$rowNum")
@@ -386,7 +391,7 @@ private fun Appendable.writeWorksheet(sheet: ReportSheet, isFirst: Boolean) {
 
     val filterEndRow = detailHeaderRow + sheet.rows.size
 
-    // Spacer + Subtle Footer (outside AutoFilter so sorting never moves footer)
+    // Catatan kaki di luar area AutoFilter supaya tidak ikut berpindah saat data diurutkan
     append("<row r=\"$rowNum\" ht=\"10\" customHeight=\"1\"/>")
     rowNum++
     val footerText = "Total baris data: ${sheet.rows.size}   •   Dihasilkan otomatis oleh E-Pustaka"
@@ -395,7 +400,7 @@ private fun Appendable.writeWorksheet(sheet: ReportSheet, isFirst: Boolean) {
 
     append("</sheetData>")
 
-    // Strict ECMA-376 CT_Worksheet order: autoFilter -> mergeCells -> pageMargins -> pageSetup
+    // Urutan elemen wajib sesuai skema ECMA-376: autoFilter, mergeCells, pageMargins, pageSetup
     if (sheet.columns.isNotEmpty()) {
         val filterLastCol = columnName(sheet.columns.lastIndex)
         append("<autoFilter ref=\"A$detailHeaderRow:$filterLastCol$filterEndRow\"/>")
@@ -416,6 +421,7 @@ private fun isMostlyNumericColumn(sheet: ReportSheet, col: Int): Boolean {
     return sheet.rows.any { val v = it.getOrNull(col); v is Long || v is Int }
 }
 
+// Tentukan indeks style untuk tiap sel data berdasarkan tipe angka, kolom Rupiah, status, atau perataan.
 private fun resolveDataCellStyle(value: Any?, col: Int, odd: Boolean, sheet: ReportSheet): Int {
     if (value is Long || value is Int) {
         return if (col in sheet.currencyColumns) {
@@ -476,6 +482,7 @@ private fun Appendable.writeStyledRow(row: Int, cells: List<Any?>, styles: List<
     append("</row>")
 }
 
+// Ubah indeks kolom berbasis 0 menjadi nama kolom Excel (0 -> A, 25 -> Z, 26 -> AA).
 private fun columnName(index: Int): String = buildString {
     var column = index + 1
     while (column > 0) {
@@ -485,6 +492,7 @@ private fun columnName(index: Int): String = buildString {
     }
 }.reversed()
 
+// Escape karakter khusus XML dan pola _xHHHH_ milik Excel serta buang karakter kontrol tak valid.
 private fun String.xml(): String = buildString {
     val text = excelEscape.replace(this@xml.take(32_767), "_x005F_")
     var offset = 0

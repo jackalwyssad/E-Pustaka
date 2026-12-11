@@ -1,3 +1,5 @@
+// Entry point server Node/Express standalone untuk pengembangan lokal maupun deploy di Render.
+// Menghubungkan firebase-env.js, apiqris.js, media.js (S3/Backblaze B2 atau lokal), publish.js, http-api.js, local-app.js, dan library.js.
 import { applicationDefault, cert, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -26,6 +28,7 @@ const credential = serviceAccount ? cert(serviceAccount) : applicationDefault();
 const firebase = initializeApp({ projectId, credential });
 const db = getFirestore(firebase);
 const payments = configuredApiQris(db, process.env.APIQRIS_API_KEY, process.env.APIQRIS_WEBHOOK_SECRET);
+// Pilih adapter penyimpanan privat: pakai S3/Backblaze B2 jika env S3 diisi, atau folder lokal .private-media.
 const s3Config = s3ConfigFromEnv();
 const mediaDir = s3Config ? null : localMediaDirectory();
 const openPage = s3Config ? s3Pages(s3Config) : localPages(mediaDir);
@@ -44,6 +47,7 @@ export const server = app.listen(port, host, () => console.log(
   `E-Pustaka http://${host}:${port} · QRIS ${payments.mode} · media ${storageLabel}`
 ));
 
+// Sinkronisasi berkala tiap 5 menit untuk mengecek order QRIS pending dan mengembalikan pinjaman lewat jatuh tempo.
 let refreshing = false;
 setInterval(async () => {
   if (refreshing) return;

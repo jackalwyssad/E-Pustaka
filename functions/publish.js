@@ -1,3 +1,5 @@
+// Layanan penerbitan PDF buku: render tiap halaman PDF ke JPG lewat scripts/render-book.py lalu unggah ke penyimpanan privat.
+// Dipanggil oleh POST /admin/books/:bookId/pdf di http-api.js (dari index.js dan local-server.js) serta memperbarui koleksi Firestore bookMedia, books, dan loans.
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -15,6 +17,7 @@ function httpError(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
+// Validasi berkas PDF, render halaman via PyMuPDF di folder sementara, simpan ke storage privat, dan perbarui metadata buku.
 export async function publishBookPdf({ db, savePage, bookId, pdfBuffer }) {
   if (!BOOK_ID_PATTERN.test(bookId || '')) {
     throw httpError(400, 'Identitas buku tidak valid.');
@@ -35,6 +38,7 @@ export async function publishBookPdf({ db, savePage, bookId, pdfBuffer }) {
   const sourcePath = join(working, 'source.pdf');
   const version = randomUUID();
   try {
+    // Panggil skrip Python render-book.py untuk mengubah setiap halaman PDF menjadi berkas <nomor>.jpg.
     await writeFile(sourcePath, pdfBuffer);
     const executable = process.platform === 'win32' ? 'python' : 'python3';
     let stdout = '';
@@ -60,6 +64,7 @@ export async function publishBookPdf({ db, savePage, bookId, pdfBuffer }) {
       throw httpError(400, 'PDF tidak memiliki halaman yang dapat ditampilkan.');
     }
 
+    // Simpan PDF asli dan unggah gambar JPG secara paralel per 4 halaman agar tidak membebani koneksi.
     const prefix = `books/${bookId}/${version}`;
     await savePage(`${prefix}/original.pdf`, sourcePath, 'application/pdf');
     for (let page = 1; page <= count; page += 4) {
@@ -69,6 +74,7 @@ export async function publishBookPdf({ db, savePage, bookId, pdfBuffer }) {
       );
     }
 
+    // Catat versi media terbaru dan hapus urlPdf/pdfUrl lama dari dokumen buku agar klien memakai secure reader.
     const batch = db.batch();
     batch.set(db.collection('bookMedia').doc(bookId), {
       version,
@@ -83,6 +89,7 @@ export async function publishBookPdf({ db, savePage, bookId, pdfBuffer }) {
     });
     await batch.commit();
 
+    // Bersihkan juga tautan PDF lama pada dokumen pinjaman yang sudah ada untuk buku ini.
     try {
       const existing = await db.collection('loans').where('bookId', '==', bookId).get();
       if (!existing.empty) {

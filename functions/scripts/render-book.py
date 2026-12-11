@@ -1,9 +1,12 @@
+# Utilitas CLI berbasis PyMuPDF untuk merender setiap halaman PDF menjadi gambar JPG terpisah.
+# Dipanggil oleh publish.js (upload PDF admin) dan scripts/publish-book.js, lalu mencetak total halaman ke stdout.
 import sys
 from pathlib import Path
 
 import pymupdf
 
 
+# Buka PDF tanpa sandi, skalakan tiap halaman (maks 2.1x atau sisi terpanjang 1800px), lalu simpan sebagai JPG RGB kualitas 82.
 def render(source: Path, output: Path) -> int:
     with pymupdf.open(source) as document:
         if not document.is_pdf or document.needs_pass:

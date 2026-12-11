@@ -1,5 +1,9 @@
 package com.example.perpustakaan2.adapter
 
+// Adapter daftar pengguna untuk halaman manajemen user oleh admin.
+// Dipakai di UserListActivity dengan layout item_user dan model User.
+// Menampilkan statistik baca, badge role (ADMIN/MEMBER), dan tombol ubah role.
+
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -23,6 +27,7 @@ class UserAdapter(
             binding.tvUserItemEmail.text = user.email
             binding.tvUserItemStats.text = "Baca: ${user.booksCompleted} buku • Streak: ${user.streakDays} hari"
 
+            // Bedakan tampilan badge, warna, dan teks tombol antara role admin dan member.
             val isAdmin = user.role.equals("admin", ignoreCase = true)
             binding.tvUserItemRoleBadge.text = if (isAdmin) "ADMIN" else "MEMBER"
             binding.tvUserItemRoleBadge.setBackgroundResource(
@@ -34,6 +39,7 @@ class UserAdapter(
 
             binding.btnToggleRole.text = if (isAdmin) "Turunkan ke Member" else "Jadikan Admin"
 
+            // Muat avatar pengguna berbentuk bulat dengan fallback ikon default.
             if (user.photoUrl.isNotBlank()) {
                 binding.ivUserItemAvatar.load(user.photoUrl) {
                     crossfade(true)
@@ -45,6 +51,7 @@ class UserAdapter(
                 binding.ivUserItemAvatar.setImageResource(R.drawable.ic_person)
             }
 
+            // Kirim aksi ganti role pengguna ke UserListActivity.
             binding.btnToggleRole.setOnClickListener { onToggleRoleClick(user) }
         }
     }

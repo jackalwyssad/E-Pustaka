@@ -1,3 +1,5 @@
+// Halaman riwayat peminjaman dan bacaan milik pengguna yang sedang masuk.
+// Terhubung ke AuthRepository, LoanRepository, LoanAdapter, dan membuka PdfReaderActivity untuk pinjaman aktif.
 package com.example.perpustakaan2.ui
 
 import com.example.perpustakaan2.util.Constants
@@ -35,6 +37,7 @@ class ReadingHistoryActivity : AppCompatActivity() {
         binding.toolbarHistory.setNavigationOnClickListener { finish() }
     }
 
+    // Pasang adapter daftar riwayat dengan aksi buka buku (jika masih aktif) dan tombol kembalikan buku.
     private fun setupRecyclerView() {
         loanAdapter = LoanAdapter(
             isHistoryMode = true,
@@ -66,6 +69,7 @@ class ReadingHistoryActivity : AppCompatActivity() {
         }
     }
 
+    // Tampilkan konfirmasi sebelum mengembalikan buku atau mengakhiri sesi baca kilat.
     private fun showReturnDialog(loan: com.example.perpustakaan2.data.model.Loan) {
         val isKilat = loan.tipe == com.example.perpustakaan2.util.Constants.TIPE_KILAT
         val title = if (isKilat) "Akhiri Sesi Kilat" else "Kembalikan Buku"
@@ -103,6 +107,7 @@ class ReadingHistoryActivity : AppCompatActivity() {
             .show()
     }
 
+    // Dengarkan perubahan riwayat peminjaman user dari Firestore secara realtime.
     private fun observeHistory() {
         val uid = authRepository.currentUser?.uid ?: return
 

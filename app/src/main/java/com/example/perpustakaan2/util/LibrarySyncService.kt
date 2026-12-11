@@ -28,6 +28,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
+/**
+ * Foreground service untuk memantau pinjaman dan antrean pengguna secara realtime di latar belakang.
+ * Terhubung ke koleksi Firestore `loans` dan `queue`, `LoanRepository`, `NotificationHelper`, serta `MainActivity`.
+ * Dipicu dari MainActivity saat pengguna aktif, dihentikan saat logout di ProfileFragment, dan terdaftar di AndroidManifest.xml.
+ */
 class LibrarySyncService : Service() {
 
     companion object {
@@ -35,6 +40,7 @@ class LibrarySyncService : Service() {
         private const val SYNC_NOTIFICATION_ID = 9001
         private const val KILAT_REMINDER_WINDOW_MS = 15L * 60_000L
 
+        // Jalankan foreground service hanya jika pengguna sudah login dan izin notifikasi sudah diberikan.
         fun start(context: Context) {
             if (FirebaseAuth.getInstance().currentUser == null) return
             if (!NotificationHelper.hasNotificationPermission(context)) return
@@ -44,6 +50,7 @@ class LibrarySyncService : Service() {
             } catch (_: Exception) {}
         }
 
+        // Hentikan service sinkronisasi, biasanya dipanggil saat pengguna keluar dari akun.
         fun stop(context: Context) {
             try {
                 context.stopService(Intent(context, LibrarySyncService::class.java))
@@ -59,12 +66,14 @@ class LibrarySyncService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // Siapkan channel notifikasi lalu segera tampilkan notifikasi foreground agar service tidak dihentikan sistem.
     override fun onCreate() {
         super.onCreate()
         ensureSyncChannel()
         startForegroundNotification()
     }
 
+    // Pasang listener Firestore untuk UID yang sedang login; hentikan service jika sesi sudah kosong.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val uid = FirebaseAuth.getInstance().currentUser?.uid
         if (uid == null) {
@@ -110,6 +119,7 @@ class LibrarySyncService : Service() {
         } catch (_: Exception) {}
     }
 
+    // Buat notification channel berprioritas rendah khusus indikator foreground service di Android 8+.
     private fun ensureSyncChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -127,6 +137,7 @@ class LibrarySyncService : Service() {
         }
     }
 
+    // Tampilkan notifikasi senyap permanen dengan tipe dataSync yang membuka MainActivity saat diketuk.
     private fun startForegroundNotification() {
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -156,10 +167,12 @@ class LibrarySyncService : Service() {
         ServiceCompat.startForeground(this, SYNC_NOTIFICATION_ID, notification, serviceType)
     }
 
+    // Pasang snapshot listener ke koleksi loans dan queue untuk auto-return serta notifikasi pengingat.
     private fun attachFirestoreListeners(uid: String) {
         clearListeners()
         val firestore = FirebaseFirestore.getInstance()
 
+        // Pantau pinjaman aktif: kembalikan otomatis jika lewat tenggat, atau kirim pengingat jika hampir habis.
         loansListener = firestore.collection(Constants.COLLECTION_LOANS)
             .whereEqualTo("userId", uid)
             .addSnapshotListener { snapshot, error ->
@@ -188,6 +201,7 @@ class LibrarySyncService : Service() {
                 }
             }
 
+        // Pantau antrean: beri tahu pengguna saat buku siap diklaim atau otomatis terpinjam dari antrean.
         queueListener = firestore.collection(Constants.COLLECTION_QUEUE)
             .whereEqualTo("userId", uid)
             .addSnapshotListener { snapshot, error ->
@@ -204,6 +218,7 @@ class LibrarySyncService : Service() {
             }
     }
 
+    // Lepas semua listener Firestore agar tidak bocor saat ganti akun atau service berhenti.
     private fun clearListeners() {
         loansListener?.remove()
         loansListener = null
@@ -211,6 +226,7 @@ class LibrarySyncService : Service() {
         queueListener = null
     }
 
+    // Bersihkan listener dan batalkan coroutine scope saat service dihentikan.
     override fun onDestroy() {
         super.onDestroy()
         clearListeners()

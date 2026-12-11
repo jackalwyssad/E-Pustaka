@@ -1,3 +1,5 @@
+// Adapter baca/tulis halaman buku dan foto bukti bayar untuk penyimpanan lokal, Firebase Cloud Storage, dan S3 (Backblaze B2 / R2).
+// Dipakai oleh index.js, local-server.js, scripts/publish-book.js, dan scripts/sync-local-to-s3.js.
 import { createHash, createHmac } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
@@ -5,6 +7,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
+// Pola key yang diizinkan untuk halaman baca, upload media buku, dan foto bukti bayar.
 const PAGE_READ_KEY = /^books\/[\w-]{1,120}\/[\w-]{1,100}\/[1-9][0-9]{0,5}\.jpg$/;
 const PAGE_WRITE_KEY = /^books\/[\w-]{1,120}\/[\w-]{1,100}\/(?:original\.pdf|[1-9][0-9]{0,5}\.jpg)$/;
 const PROOF_KEY = /^proofs\/ep-[\da-f-]{36}\/[\w-]{1,100}\.jpg$/;
@@ -16,6 +19,7 @@ export function localMediaDirectory() {
     : fileURLToPath(new URL('./.private-media/', import.meta.url));
 }
 
+// Baca halaman buku dari disk lokal sambil memeriksa realpath agar aman dari path traversal.
 export function localPages(directory) {
   const root = resolve(directory);
   return async key => {
@@ -34,6 +38,7 @@ export function localPages(directory) {
   };
 }
 
+// Baca halaman buku dari bucket privat Firebase Cloud Storage.
 export function cloudPages(storage) {
   return async key => {
     const bucket = process.env.PRIVATE_BOOK_BUCKET;
@@ -44,6 +49,7 @@ export function cloudPages(storage) {
   };
 }
 
+// Salin berkas PDF atau gambar halaman ke folder lokal dengan validasi lokasi target.
 export function localPageSaver(directory) {
   const root = resolve(directory);
   return async (key, sourcePath) => {
@@ -60,6 +66,7 @@ export function localPageSaver(directory) {
   };
 }
 
+// Unggah berkas PDF atau gambar halaman ke bucket privat Firebase Cloud Storage.
 export function cloudPageSaver(storage) {
   return async (key, sourcePath, contentType) => {
     const bucket = process.env.PRIVATE_BOOK_BUCKET;
@@ -71,6 +78,7 @@ export function cloudPageSaver(storage) {
   };
 }
 
+// Baca dan validasi konfigurasi S3/Backblaze B2 dari variabel lingkungan; kembalikan null jika semuanya kosong.
 export function s3ConfigFromEnv(env = process.env) {
   const rawEndpoint = (env.S3_ENDPOINT || '').trim();
   const bucket = (env.S3_BUCKET || '').trim();
@@ -100,6 +108,7 @@ export function s3ConfigFromEnv(env = process.env) {
   };
 }
 
+// Tebak region otomatis dari hostname Backblaze B2 atau Cloudflare R2 jika S3_REGION tidak diisi.
 function inferS3Region(hostname) {
   const b2 = /^s3\.([a-z0-9-]+)\.backblazeb2\.com$/i.exec(hostname);
   if (b2) return b2[1].toLowerCase();
@@ -119,6 +128,7 @@ function hmac(key, value) {
   return createHmac('sha256', key).update(value).digest();
 }
 
+// Hitung tanda tangan AWS Signature Version 4 (AWS4-HMAC-SHA256) untuk request GET/PUT ke S3 atau Backblaze B2 tanpa SDK tambahan.
 export function signS3Request({
   method,
   endpoint,
@@ -178,6 +188,7 @@ export function signS3Request({
   return { url, headers };
 }
 
+// Ambil gambar halaman buku dari bucket S3 privat menggunakan request bertanda tangan AWS SigV4.
 export function s3Pages(config, request = fetch) {
   return async key => {
     if (!PAGE_READ_KEY.test(key)) return null;
@@ -203,6 +214,7 @@ export function s3Pages(config, request = fetch) {
   };
 }
 
+// Unggah berkas halaman atau PDF asli ke bucket S3 privat dengan cache-control private, no-store.
 export function s3PageSaver(config, request = fetch) {
   return async (key, sourcePath, contentType) => {
     if (!PAGE_WRITE_KEY.test(key)) {
@@ -234,6 +246,7 @@ export function s3PageSaver(config, request = fetch) {
   };
 }
 
+// Baca foto bukti pembayaran JPEG dari direktori lokal dengan validasi key dan realpath.
 export function localProofReader(directory) {
   const root = resolve(directory);
   return async key => {
@@ -252,6 +265,7 @@ export function localProofReader(directory) {
   };
 }
 
+// Simpan buffer foto bukti pembayaran JPEG ke direktori lokal.
 export function localProofSaver(directory) {
   const root = resolve(directory);
   return async (key, buffer) => {
@@ -268,6 +282,7 @@ export function localProofSaver(directory) {
   };
 }
 
+// Baca dan simpan foto bukti pembayaran di bucket privat Firebase Cloud Storage.
 export function cloudProofReader(storage) {
   return async key => {
     if (!PROOF_KEY.test(key || '')) return null;
@@ -293,6 +308,7 @@ export function cloudProofSaver(storage) {
   };
 }
 
+// Ambil foto bukti pembayaran JPEG dari bucket S3 privat lewat request bertanda tangan SigV4.
 export function s3ProofReader(config, request = fetch) {
   return async key => {
     if (!PROOF_KEY.test(key || '')) return null;
@@ -316,6 +332,7 @@ export function s3ProofReader(config, request = fetch) {
   };
 }
 
+// Simpan buffer foto bukti pembayaran JPEG ke bucket S3 privat lewat PUT bertanda tangan SigV4.
 export function s3ProofSaver(config, request = fetch) {
   return async (key, buffer) => {
     if (!PROOF_KEY.test(key || '')) {

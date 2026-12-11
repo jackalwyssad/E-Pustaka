@@ -1,3 +1,5 @@
+// Entry point Firebase Cloud Functions v2 (region asia-southeast2) untuk HTTP API dan jadwal rekonsiliasi.
+// Menghubungkan http-api.js, payments.js, apiqris.js, media.js (Firebase Storage), publish.js, dan library.js.
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -23,6 +25,7 @@ const apiqrisSecrets = [apiqrisKey, apiqrisSecret];
 const midtrans = () => sandboxPayments(db, serverKey.value());
 const apiqris = () => configuredApiQris(db, apiqrisKey.value(), apiqrisSecret.value());
 
+// Rakit HTTP handler Cloud Functions dengan storage privat Firebase dan provider pembayaran pilihan.
 function handler(createPayments, webhookPath) {
   const storage = getStorage(app);
   const savePage = cloudPageSaver(storage);
@@ -36,6 +39,7 @@ function handler(createPayments, webhookPath) {
   });
 }
 
+// Endpoint HTTP untuk integrasi Midtrans sandbox dan APIQris.
 export const epustaka = onRequest(
   { region, secrets: midtransSecrets, maxInstances: 5 },
   handler(midtrans, '/webhook/midtrans')
@@ -45,6 +49,7 @@ export const epustakaApiQris = onRequest(
   handler(apiqris, '/webhook/apiqris')
 );
 
+// Jadwal rutin tiap 5 menit untuk mengecek pembayaran pending dan menutup pinjaman lewat jatuh tempo.
 function schedule(secrets, createPayments) {
   return onSchedule({ region, secrets, schedule: 'every 5 minutes', maxInstances: 1 }, async () => {
     await Promise.all([createPayments().refreshPending(), settleOverdueLoans(db)]);

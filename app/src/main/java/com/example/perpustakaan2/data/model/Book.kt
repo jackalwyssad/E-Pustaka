@@ -1,5 +1,9 @@
 package com.example.perpustakaan2.data.model
 
+// Model data buku untuk dokumen di koleksi Firestore "books".
+// Dipakai oleh BookRepository, LoanRepository, QueueRepository, adapter buku
+// (BookAdapter, PopularBookAdapter, AdminBookAdapter), serta halaman katalog, detail, dan form admin.
+
 import com.google.firebase.firestore.DocumentSnapshot
 
 data class Book(
@@ -22,6 +26,7 @@ data class Book(
     val jumlahRating: Int = 0,
     val tanggalUpload: Long = 0L
 ) {
+    // Properti alias berbahasa Inggris agar komponen UI/adapter tetap kompatibel.
     val title: String get() = judul
     val author: String get() = penulis
     val synopsis: String get() = sinopsis
@@ -38,6 +43,7 @@ data class Book(
     val ratingCount: Int get() = jumlahRating
 
     companion object {
+        // Konversi dokumen Firestore ke objek Book dengan parsing angka yang aman dari tipe String/Number.
         fun fromSnapshot(doc: DocumentSnapshot): Book {
             val data = doc.data ?: return Book(id = doc.id)
 

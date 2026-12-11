@@ -1,5 +1,9 @@
 package com.example.perpustakaan2.adapter
 
+// Adapter daftar kategori buku untuk halaman kelola kategori admin.
+// Dipakai di ManageCategoriesActivity dengan layout item_category_manage dan model Category.
+// Tiap baris memuat nama kategori beserta tombol edit dan hapus.
+
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -16,6 +20,7 @@ class ManageCategoryAdapter(
     inner class CategoryViewHolder(private val binding: ItemCategoryManageBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
+        // Tampilkan nama kategori dan teruskan aksi edit/hapus ke activity.
         fun bind(category: Category) {
             binding.tvCategoryName.text = category.name
 

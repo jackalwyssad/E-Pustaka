@@ -44,6 +44,9 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
 
+// Tab Profil di MainActivity: tampilkan info akun, statistik baca, ubah nama/avatar, dan menu fitur pengguna atau admin.
+// Memakai layout fragment_profile.xml; terhubung ke AuthRepository, CloudUploader, Firebase Storage, dan LibrarySyncService.
+// Membuka FavoritesActivity, ReadingHistoryActivity, PlusActivity, AdminDashboardActivity (khusus admin), dan LoginActivity saat keluar.
 class ProfileFragment : Fragment() {
 
     private var _binding: FragmentProfileBinding? = null
@@ -76,6 +79,7 @@ class ProfileFragment : Fragment() {
         observeUserData()
     }
 
+    // Pasang aksi ganti foto profil, ubah nama, navigasi ke menu favorit/riwayat/Plus/admin, dan keluar akun.
     private fun setupListeners() {
         val openGallery = View.OnClickListener {
             if (authRepository.currentUser == null) {
@@ -112,6 +116,7 @@ class ProfileFragment : Fragment() {
         }
     }
 
+    // Muat profil pengguna (atau mode tamu) untuk mengisi nama, email, avatar, badge peran, menu, dan statistik baca.
     private fun observeUserData() {
         binding.menuPlus.visibility = View.GONE
         val fbUser = authRepository.currentUser
@@ -178,6 +183,7 @@ class ProfileFragment : Fragment() {
         }
     }
 
+    // Tampilkan dialog input untuk memperbarui nama profil pengguna.
     private fun showChangeNameDialog() {
         val input = EditText(requireContext()).apply {
             hint = "Nama Lengkap Baru"
@@ -209,6 +215,7 @@ class ProfileFragment : Fragment() {
             .show()
     }
 
+    // Kompres foto avatar terpilih, unggah ke CloudUploader (fallback Firebase Storage), lalu simpan URL ke profil.
     private fun handlePickedAvatar(uri: Uri) {
         val uid = authRepository.currentUser?.uid ?: return
         val ctx = context ?: return
@@ -344,6 +351,7 @@ class ProfileFragment : Fragment() {
         return rotated
     }
 
+    // Salin gambar ke cache, perbaiki orientasi EXIF, kecilkan maksimal 400px, lalu kompres jadi JPEG.
     private fun compressAvatarImage(ctx: android.content.Context, uri: Uri, targetFile: File) {
         val rawTemp = File(ctx.cacheDir, "raw_avatar_${System.currentTimeMillis()}.tmp")
         try {
@@ -410,6 +418,7 @@ class ProfileFragment : Fragment() {
         }
     }
 
+    // Konfirmasi keluar akun, hentikan LibrarySyncService, lalu arahkan ulang ke LoginActivity.
     private fun showLogoutDialog() {
         AlertDialog.Builder(requireContext())
             .setTitle("Keluar Akun")

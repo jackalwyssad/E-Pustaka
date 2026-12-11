@@ -25,6 +25,9 @@ import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+// Tab Rak Buku di MainActivity untuk melihat daftar pinjaman aktif dan antrean buku milik pengguna.
+// Memakai layout fragment_bookshelf.xml dengan LoanAdapter dan QueueAdapter.
+// Terhubung ke AuthRepository, BookRepository, LoanRepository, QueueRepository, serta membuka PdfReaderActivity saat baca buku.
 class BookshelfFragment : Fragment() {
 
     private var _binding: FragmentBookshelfBinding? = null
@@ -57,6 +60,7 @@ class BookshelfFragment : Fragment() {
         observeData()
     }
 
+    // Siapkan daftar pinjaman aktif (baca, kembalikan, perpanjang) dan daftar antrean (klaim, batal).
     private fun setupRecyclerViews() {
         loanAdapter = LoanAdapter(
             onReadClick = { loan ->
@@ -97,6 +101,7 @@ class BookshelfFragment : Fragment() {
         }
     }
 
+    // Ganti tampilan list dan pesan kosong saat pengguna berpindah antara tab Pinjaman dan Antrean.
     private fun setupTabs() {
         binding.tabLayoutBookshelf.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab?) {
@@ -107,6 +112,7 @@ class BookshelfFragment : Fragment() {
         })
     }
 
+    // Pantau daftar pinjaman aktif dan antrean pengguna secara real-time.
     private fun observeData() {
         val currentUser = authRepository.currentUser
         if (currentUser == null) {
@@ -131,6 +137,7 @@ class BookshelfFragment : Fragment() {
         }
     }
 
+    // Atur visibilitas RecyclerView dan state kosong mengikuti tab yang sedang dipilih.
     private fun updateViewVisibility() {
         val isLoansTab = binding.tabLayoutBookshelf.selectedTabPosition == 0
 
@@ -149,6 +156,7 @@ class BookshelfFragment : Fragment() {
         }
     }
 
+    // Konfirmasi sebelum mengembalikan buku yang sedang dipinjam.
     private fun showReturnDialog(loan: Loan) {
         AlertDialog.Builder(requireContext())
             .setTitle("Kembalikan Buku")
@@ -170,6 +178,7 @@ class BookshelfFragment : Fragment() {
             .show()
     }
 
+    // Konfirmasi perpanjangan masa pinjam 3 hari (hanya bisa 1 kali jika tanpa antrean).
     private fun showExtendDialog(loan: Loan) {
         AlertDialog.Builder(requireContext())
             .setTitle("Perpanjang Pinjaman")
@@ -191,6 +200,7 @@ class BookshelfFragment : Fragment() {
             .show()
     }
 
+    // Konfirmasi sebelum pengguna keluar dari antrean buku.
     private fun showCancelQueueDialog(queue: QueueEntry) {
         AlertDialog.Builder(requireContext())
             .setTitle("Batalkan Antrian")
@@ -212,6 +222,7 @@ class BookshelfFragment : Fragment() {
             .show()
     }
 
+    // Ambil data buku terbaru lalu klaim antrean yang sudah tersedia menjadi pinjaman aktif.
     private fun claimQueue(queue: QueueEntry) {
         val uid = authRepository.currentUser?.uid ?: return
         viewLifecycleOwner.lifecycleScope.launch {

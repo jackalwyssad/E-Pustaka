@@ -1,5 +1,9 @@
 package com.example.perpustakaan2.adapter
 
+// Adapter daftar antrian peminjaman buku milik pengguna di rak buku.
+// Dipakai di BookshelfFragment dengan layout item_queue dan model QueueEntry.
+// Menampilkan nomor urut, estimasi giliran, tombol klaim saat buku tersedia, serta tombol batal.
+
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +26,7 @@ class QueueAdapter(
 
         fun bind(queue: QueueEntry) {
             binding.tvQueueTitle.text = queue.bookTitle
+            // Tentukan label tipe antrian dan teks status giliran (siap diklaim atau masih menunggu).
             val typeLabel = if (queue.tipe == Constants.TIPE_KILAT) "Sesi Kilat (2 Jam)" else "Reguler (7 Hari)"
             binding.tvQueueNumber.text = "Nomor Urut Antrian: #${queue.position} • $typeLabel"
             val isReady = queue.status == Constants.STATUS_TERSEDIA
@@ -41,6 +46,7 @@ class QueueAdapter(
                 binding.ivQueueCover.setImageResource(R.drawable.ic_book)
             }
 
+            // Tombol klaim hanya muncul saat status antrian sudah tersedia; lepas listener jika disembunyikan.
             if (isReady) {
                 binding.btnClaimQueue.visibility = View.VISIBLE
                 binding.btnClaimQueue.setOnClickListener { onClaimClick(queue) }
@@ -49,6 +55,7 @@ class QueueAdapter(
                 binding.btnClaimQueue.setOnClickListener(null)
             }
 
+            // Teruskan aksi batal antrian ke fragment.
             binding.btnCancelQueue.setOnClickListener { onCancelClick(queue) }
         }
     }

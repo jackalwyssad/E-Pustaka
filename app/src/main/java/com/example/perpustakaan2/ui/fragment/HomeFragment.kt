@@ -32,6 +32,9 @@ import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+// Tab Beranda di MainActivity: tampilkan sapaan & streak baca, chip kategori, buku populer, dan katalog buku.
+// Memakai layout fragment_home.xml dan dialog_all_categories.xml dengan CategoryChipAdapter, PopularBookAdapter, dan BookAdapter.
+// Terhubung ke AuthRepository, BookRepository, dan CategoryRepository; mengarah ke BookDetailActivity serta SearchFragment (via MainActivity).
 class HomeFragment : Fragment() {
 
     private var _binding: FragmentHomeBinding? = null
@@ -65,6 +68,7 @@ class HomeFragment : Fragment() {
         observeData()
     }
 
+    // Pasang list horizontal kategori, buku populer, dan list vertikal koleksi buku.
     private fun setupRecyclerViews() {
         categoryAdapter = CategoryChipAdapter { category ->
             selectedCategoryId = category?.id
@@ -93,6 +97,7 @@ class HomeFragment : Fragment() {
         }
     }
 
+    // Tangani pull-to-refresh, pintasan pencarian, lihat semua kategori, dan lihat semua buku populer.
     private fun setupListeners() {
         binding.swipeRefresh.setOnRefreshListener {
             binding.swipeRefresh.isRefreshing = false
@@ -111,6 +116,7 @@ class HomeFragment : Fragment() {
         }
     }
 
+    // Muat profil pengguna untuk sapaan dan streak, lalu pantau kategori dan daftar buku secara real-time.
     private fun observeData() {
         val currentUser = authRepository.currentUser
         if (currentUser != null) {
@@ -150,6 +156,7 @@ class HomeFragment : Fragment() {
         }
     }
 
+    // Perbarui judul bagian koleksi sesuai nama kategori yang sedang dipilih.
     private fun updateCollectionHeading() {
         val selectedName = allCategories.firstOrNull { it.id == selectedCategoryId }?.namaKategori
         binding.tvCollectionTitle.text = if (selectedName.isNullOrBlank()) {
@@ -159,6 +166,7 @@ class HomeFragment : Fragment() {
         }
     }
 
+    // Tampilkan bottom sheet seluruh kategori lengkap dengan jumlah buku tiap kategori untuk filter cepat.
     private fun showAllCategoriesSheet() {
         val ctx = context ?: return
         val sheet = BottomSheetDialog(ctx)
@@ -250,6 +258,7 @@ class HomeFragment : Fragment() {
         sheet.show()
     }
 
+    // Saring daftar buku sesuai kategori aktif lalu tampilkan teks kosong jika tidak ada hasil.
     private fun filterBooks() {
         val filtered = if (selectedCategoryId == null) {
             allBooks
@@ -260,6 +269,7 @@ class HomeFragment : Fragment() {
         binding.tvEmptyBooks.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
     }
 
+    // Buka BookDetailActivity dengan ID buku yang dipilih.
     private fun openBookDetail(bookId: String) {
         val intent = Intent(requireContext(), BookDetailActivity::class.java).apply {
             putExtra(BookDetailActivity.EXTRA_BOOK_ID, bookId)

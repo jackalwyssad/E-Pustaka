@@ -1,3 +1,5 @@
+// Router HTTP utama backend E-Pustaka untuk webhook QRIS, upload PDF/bukti bayar, reader, pinjaman, Plus, dan laporan.
+// Dipakai bersama oleh index.js (Cloud Functions) dan local-server.js (Express), lalu meneruskan ke reports.js, reader.js, library.js, payments.js, dan publish.js.
 import { pipeline } from 'node:stream/promises';
 import { adminReport } from './reports.js';
 import { readerRequest } from './reader.js';
@@ -5,6 +7,7 @@ import { libraryAction } from './library.js';
 
 const PROMO_VERSION = 2;
 
+// Susun middleware/handler HTTP tunggal yang memverifikasi token Firebase dan memetakan setiap rute API.
 export function createApiHandler({
   db, verifyIdToken, openPage, createPayments, webhookPath, publishBook, saveProof, openProof
 }) {
@@ -14,6 +17,7 @@ export function createApiHandler({
     try {
       const payments = createPayments();
       const path = req.path.replace(/\/$/, '');
+      // Endpoint webhook pembayaran (tanpa auth user, verifikasi lewat signature provider)
       if (req.method === 'POST' && path === webhookPath) {
         const valid = await payments.webhook(req.body, {
           raw: req.rawBody, signature: req.get('X-APIQris-Signature')
@@ -21,6 +25,7 @@ export function createApiHandler({
         return res.sendStatus(valid ? 200 : 401);
       }
       const user = await identify(req, verifyIdToken);
+      // Upload berkas PDF buku oleh admin untuk dirender menjadi halaman gambar privat
       const pdfBookId = /^\/admin\/books\/([\w-]{1,120})\/pdf$/.exec(path)?.[1];
       if (pdfBookId && req.method === 'POST' && req.is('application/pdf')) {
         if (!user) return res.status(401).json({ message: 'Silakan masuk kembali.' });
@@ -29,6 +34,7 @@ export function createApiHandler({
         const pdfBuffer = Buffer.isBuffer(req.body) ? req.body : req.rawBody;
         return res.json(await publishBook(pdfBookId, pdfBuffer));
       }
+      // Upload foto bukti transfer JPEG oleh anggota untuk pesanan QRIS yang belum lunas
       const proofUploadOrderId = /^\/plus\/order\/(ep-[\da-f-]{36})\/proof$/.exec(path)?.[1];
       if (proofUploadOrderId && req.method === 'POST' && req.is('image/jpeg')) {
         if (!user) return res.status(401).json({ message: 'Silakan masuk kembali.' });
@@ -39,12 +45,14 @@ export function createApiHandler({
         const updated = await payments.submitProof(proofUploadOrderId, user.uid, jpegBuffer, note, saveProof);
         return updated ? res.json(updated) : res.status(404).json({ message: 'Pesanan tidak ditemukan.' });
       }
+      // Rute lainnya hanya menerima GET atau POST berformat application/json
       const limited = req.method === 'GET' || (req.method === 'POST' && req.is('application/json'));
       if (!limited) return res.sendStatus(405);
       if (path.startsWith('/reader/')) {
         return await readerRequest(db, openPage, req, res, path, user, payments.mode);
       }
       if (!user) return res.status(401).json({ message: 'Silakan masuk kembali.' });
+      // Rute khusus admin: pengaturan harga Plus, konfirmasi manual, penolakan bukti, lihat foto bukti, dan laporan
       if (path === '/admin/plus/price') {
         if (user.admin !== true) return res.status(403).json({ message: 'Harga Plus hanya dapat diubah oleh admin.' });
         return res.json(req.method === 'POST'
@@ -79,6 +87,7 @@ export function createApiHandler({
         if (user.admin !== true) return res.status(403).json({ message: 'Laporan hanya tersedia untuk admin.' });
         return res.json(await adminReport(db, req.query, Date.now(), payments.mode));
       }
+      // Aksi peminjaman/antrean, status langganan Plus, dan pengecekan pop-up promo Plus
       if (path === '/library/action' && req.method === 'POST') {
         return res.json(await libraryAction(db, user, req.body));
       }
@@ -97,7 +106,7 @@ export function createApiHandler({
           const previous = await ref.get();
           return res.json({ show: (previous.get('version') || 0) < PROMO_VERSION, price: state.price });
         }
-        // Older APKs still record the first promotion in their original POST request.
+        // APK versi lama masih mencatat penayangan promo pertama lewat POST tanpa flag displayed.
         const version = displayed ? PROMO_VERSION : 1;
         const show = await db.runTransaction(async tx => {
           const promo = await tx.get(ref);
@@ -107,6 +116,7 @@ export function createApiHandler({
         });
         return res.json(displayed ? { show: false } : { show, price: state.price });
       }
+      // Endpoint checkout dan cek status order QRIS (khusus akun non-admin)
       if (user.admin === true) return res.sendStatus(403);
       if (path === '/plus/order' && req.method === 'POST') {
         const order = await payments.create(user.uid, req.body?.expectedPrice);
@@ -133,6 +143,7 @@ export function createApiHandler({
   };
 }
 
+// Ambil dan verifikasi Bearer ID token Firebase dari header Authorization.
 async function identify(req, verifyIdToken) {
   const header = req.get('Authorization');
   if (!header) return null;
@@ -141,6 +152,7 @@ async function identify(req, verifyIdToken) {
   return verifyIdToken(token);
 }
 
+// Decode header X-Proof-Note (URL-encoded) dengan fallback teks asli jika gagal decode.
 function decodeProofNote(headerValue) {
   if (!headerValue) return '';
   try {

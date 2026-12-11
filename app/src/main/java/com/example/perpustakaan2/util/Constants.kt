@@ -10,9 +10,15 @@ import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
+// Exception khusus yang pesannya sudah aman dan siap ditampilkan langsung ke pengguna.
 internal open class UserMessage(message: String) : Exception(message)
 
+/**
+ * Kumpulan konstanta aturan peminjaman, nama koleksi Firestore, status/role, dan penerjemah error global.
+ * Terhubung ke hampir seluruh repository, adapter, service, worker, serta Activity dan Fragment di aplikasi.
+ */
 object Constants {
+    // Aturan durasi pinjam, batas kuota aktif, persentase cuplikan, dan rumus stok dinamis.
     const val MASA_PINJAM_HARI = 7
     const val MASA_PERPANJANG_HARI = 3
     const val MASA_SESI_KILAT_JAM = 2
@@ -23,6 +29,7 @@ object Constants {
     const val PERSENTASE_CUPLIKAN = 0.20
     const val MULTIPLIER_ANTRIAN_UNTUK_TAMBAH_STOK = 2
     const val PEMBAGI_STOK_DINAMIS = 3
+    // Nama koleksi utama di Firestore.
     const val COLLECTION_USERS = "users"
     const val COLLECTION_BOOKS = "books"
     const val COLLECTION_CATEGORIES = "categories"
@@ -30,6 +37,7 @@ object Constants {
     const val COLLECTION_QUEUE = "queue"
     const val COLLECTION_FAVORITES = "favorites"
     const val COLLECTION_REVIEWS = "reviews"
+    // Nilai status peminjaman dan antrean.
     const val STATUS_AKTIF = "aktif"
     const val STATUS_DIKEMBALIKAN = "dikembalikan"
     const val STATUS_DIPERPANJANG = "diperpanjang"
@@ -38,6 +46,7 @@ object Constants {
     const val STATUS_MENUNGGU = "menunggu"
     const val STATUS_TERSEDIA = "tersedia"
     const val STATUS_EXPIRED = "expired"
+    // Tipe pinjaman, role akun, dan konversi satuan waktu ke milidetik.
     const val TIPE_PINJAM = "pinjam"
     const val TIPE_KILAT = "kilat"
     const val ROLE_MEMBER = "member"
@@ -45,9 +54,11 @@ object Constants {
     const val MILLIS_PER_HOUR = 3_600_000L
     const val MILLIS_PER_DAY = 86_400_000L
 
+    // Telusuri rantai cause exception hingga 6 tingkat lalu kembalikan pesan bahasa Indonesia yang jelas.
     fun translateError(error: Throwable?, fallback: String = "Terjadi kendala. Coba lagi."): String =
         generateSequence(error) { it.cause }.take(6).firstNotNullOfOrNull(::messageFor) ?: fallback
 
+    // Petakan exception jaringan, Firebase Auth, Firestore, dan Storage ke kalimat error standar (diuji di ErrorMessagesTest).
     private fun messageFor(error: Throwable): String? =
         when (error) {
             is UserMessage -> error.message

@@ -20,6 +20,9 @@ import com.example.perpustakaan2.ui.BookDetailActivity
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+// Tab Pencarian di MainActivity untuk mencari buku berdasarkan kata kunci, kategori, dan urutan (terbaru, rating, populer).
+// Memakai layout fragment_search.xml dengan CategoryChipAdapter dan BookAdapter.
+// Terhubung ke BookRepository dan CategoryRepository, serta membuka BookDetailActivity saat buku dipilih.
 class SearchFragment : Fragment() {
 
     private var _binding: FragmentSearchBinding? = null
@@ -43,6 +46,7 @@ class SearchFragment : Fragment() {
     private var selectedSort: SortOption = SortOption.NEWEST
     private var pendingPopularSort: Boolean = false
 
+    // Aktifkan urutan terpopuler dari luar fragment (dipanggil oleh MainActivity dari pintasan Beranda).
     fun selectPopularSort() {
         selectedSort = SortOption.POPULAR
         if (_binding != null) {
@@ -73,6 +77,7 @@ class SearchFragment : Fragment() {
         observeData()
     }
 
+    // Pasang chip filter kategori dan list hasil pencarian buku.
     private fun setupRecyclerViews() {
         categoryAdapter = CategoryChipAdapter { category ->
             selectedCategoryId = category?.id
@@ -95,6 +100,7 @@ class SearchFragment : Fragment() {
         }
     }
 
+    // Dengarkan ketikan kolom cari dan perubahan chip urutan untuk menyaring ulang daftar buku.
     private fun setupListeners() {
         binding.etSearch.doAfterTextChanged { text ->
             searchQuery = text?.toString()?.trim() ?: ""
@@ -111,6 +117,7 @@ class SearchFragment : Fragment() {
         }
     }
 
+    // Pantau daftar kategori dan seluruh katalog buku secara real-time.
     private fun observeData() {
         viewLifecycleOwner.lifecycleScope.launch {
             categoryRepository.getCategoriesFlow().collectLatest { categories ->
@@ -126,6 +133,7 @@ class SearchFragment : Fragment() {
         }
     }
 
+    // Saring buku berdasarkan judul/penulis/sinopsis serta kategori terpilih, lalu urutkan sesuai opsi aktif.
     private fun filterBooks() {
         val queryLower = searchQuery.lowercase()
         val filtered = allBooks.filter { book ->

@@ -1,3 +1,5 @@
+// Pembaca PDF lokal berbasis PdfRendererHelper untuk mode non-protected (cuplikan, pinjaman reguler, dan sesi kilat).
+// Terhubung ke BookRepository, LoanRepository, AuthRepository, Firestore koleksi books, dan mengalihkan ke SecureReaderActivity saat protectedBuild aktif.
 package com.example.perpustakaan2.ui
 
 import android.annotation.SuppressLint
@@ -80,6 +82,7 @@ class PdfReaderActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Pada build terlindungi, alihkan pembacaan ke SecureReaderActivity agar halaman dirender lewat server.
         if (com.example.perpustakaan2.data.repository.EpustakaApi.protectedBuild) {
             startActivity(SecureReaderActivity.open(
                 this,
@@ -114,6 +117,7 @@ class PdfReaderActivity : AppCompatActivity() {
         resolveAndLoadPdf()
     }
 
+    // Pantau dokumen buku secara realtime agar pembaca langsung diberi tahu jika buku dihapus admin.
     private fun observeBookDeletion() {
         if (bookId.isBlank()) return
         var bookExistedInFirestore = false
@@ -142,6 +146,7 @@ class PdfReaderActivity : AppCompatActivity() {
             .show()
     }
 
+    // Pasang judul toolbar, tombol kembali, tombol kembalikan buku, bookmark, dan mode gelap pembaca.
     private fun setupToolbar() {
         binding.toolbarReader.title = if (isPreview) "$bookTitle (Cuplikan 20%)" else bookTitle
         binding.toolbarReader.setNavigationOnClickListener { finish() }
@@ -192,6 +197,7 @@ class PdfReaderActivity : AppCompatActivity() {
         updateBookmarkIcon()
     }
 
+    // Jalankan hitung mundur sesi baca kilat 2 jam dan kembalikan buku otomatis saat waktu habis.
     private fun setupKilatTimer() {
         if (!isKilat || dueDate <= 0L) return
 
@@ -241,6 +247,7 @@ class PdfReaderActivity : AppCompatActivity() {
         }.start()
     }
 
+    // Atur tombol navigasi halaman, area tap kiri/kanan, dan slider perpindahan halaman.
     private fun setupControls() {
         binding.btnPrevPage.setOnClickListener {
             if (currentPageIndex > 0) {
@@ -283,6 +290,7 @@ class PdfReaderActivity : AppCompatActivity() {
         })
     }
 
+    // Tangani gestur pinch-to-zoom, ketuk ganda untuk zoom cepat, tap ganti halaman, dan geser layar saat diperbesar.
     @SuppressLint("ClickableViewAccessibility")
     private fun setupZoomAndGestures() {
         scaleGestureDetector = ScaleGestureDetector(
@@ -429,6 +437,7 @@ class PdfReaderActivity : AppCompatActivity() {
         ImageViewCompat.setImageTintList(binding.btnBookmarkPage, ColorStateList.valueOf(tintColor))
     }
 
+    // Simpan atau hapus nomor halaman aktif pada daftar bookmark lokal (SharedPreferences per user dan buku).
     private fun toggleBookmarkForCurrentPage() {
         if (totalPages <= 0) {
             Toast.makeText(this, "Dokumen belum siap", Toast.LENGTH_SHORT).show()
@@ -485,6 +494,7 @@ class PdfReaderActivity : AppCompatActivity() {
             .show()
     }
 
+    // Ambil URL PDF terbaru dari Firestore lalu buka dokumen dan hitung batas halaman (penuh atau cuplikan 20%).
     private fun resolveAndLoadPdf() {
         binding.pbPdfLoading.visibility = View.VISIBLE
 
@@ -550,6 +560,7 @@ class PdfReaderActivity : AppCompatActivity() {
         }
     }
 
+    // Render satu halaman PDF ke ImageView lalu sinkronkan halaman terakhir ke pinjaman Firestore.
     private fun renderPage(pageIndex: Int) {
         resetZoom(animate = false)
         currentPageIndex = pageIndex.coerceIn(0, (totalPages - 1).coerceAtLeast(0))

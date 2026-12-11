@@ -1,3 +1,5 @@
+// Logika transaksi peminjaman buku, sesi kilat, perpanjangan, pengembalian, dan antrean di Firestore.
+// Dipanggil oleh POST /library/action di http-api.js serta cron settleOverdueLoans di index.js dan local-server.js.
 import { DAY, LOAN_OPEN } from './domain.js';
 
 const OPEN_QUEUE = ['menunggu', 'tersedia'];
@@ -7,6 +9,7 @@ const stockKey = type => type === 'kilat' ? 'stokSesiKilat' : 'stokTersedia';
 const active = (data, now) => LOAN_OPEN.includes(data.status) && data.tanggalJatuhTempo > now;
 const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
 
+// Jalankan aksi perpustakaan (borrow, claim, return, extend, join, cancel) secara atomik dalam satu transaksi Firestore.
 export async function libraryAction(db, user, input) {
   const action = input?.action;
   const uid = user.uid;
@@ -50,6 +53,7 @@ export async function libraryAction(db, user, input) {
     const sameType = waiting.filter(doc => typeOf(doc.data()) === type);
     const count = waiting.length;
 
+    // Perpanjangan hanya berlaku 1 kali (3 hari) untuk pinjaman reguler aktif tanpa antrean menunggu.
     if (action === 'extend') {
       if (type !== 'pinjam' || loan.get('status') !== 'aktif' || !active(loan.data(), now)) {
         fail('Hanya pinjaman reguler aktif yang bisa diperpanjang satu kali.');
@@ -58,6 +62,7 @@ export async function libraryAction(db, user, input) {
       tx.update(loan.ref, { tanggalJatuhTempo: loan.get('tanggalJatuhTempo') + 3 * DAY, status: 'diperpanjang' });
       return { ok: true };
     }
+    // Daftar antrean baru; reservasi langsung jika stok masih ada, dan naikkan stok otomatis saat antrean menumpuk.
     if (action === 'join') {
       if (sameType.some(doc => doc.get('userId') === uid)) fail('Anda sudah terdaftar dalam antrean.');
       const newEntry = queues.doc();
@@ -78,6 +83,7 @@ export async function libraryAction(db, user, input) {
       tx.update(book.ref, { jumlahAntrian: count + 1, [stockField]: nextStock });
       return { number };
     }
+    // Batalkan antrean; bila posisinya sedang tersedia, alihkan ke pengantre berikutnya atau kembalikan ke stok.
     if (action === 'cancel') {
       if (!OPEN_QUEUE.includes(entry.get('status'))) return { ok: true };
       const next = sameType.find(doc => doc.id !== entry.id && doc.get('status') === 'menunggu');
@@ -87,6 +93,7 @@ export async function libraryAction(db, user, input) {
       tx.update(book.ref, { jumlahAntrian: count - 1, ...(free && { [stockField]: stock + 1 }) });
       return { ok: true };
     }
+    // Kembalikan buku; jika ada pengantre yang memenuhi syarat pinjam, langsung buat pinjaman otomatis untuknya.
     if (action === 'return') {
       if (!LOAN_OPEN.includes(loan.get('status'))) return { ok: true };
       let next;
@@ -109,6 +116,7 @@ export async function libraryAction(db, user, input) {
       return { ok: true };
     }
 
+    // Aksi borrow (pinjam langsung) atau claim (ambil giliran antrean tersedia) dengan batas maksimal 3 pinjaman reguler.
     const { guard, existing } = await readBorrower(db, tx, loans, uid, now);
     if (!canBorrow(existing, bookId, type)) fail('Buku ini sudah aktif atau batas pinjaman tercapai.');
     if (action === 'claim' && entry.get('status') !== 'tersedia') fail('Giliran Anda belum tersedia.');
@@ -133,6 +141,7 @@ function queueTime(doc) {
   return doc.get('tanggalAntri') || doc.get('tanggalDaftar') || doc.get('nomorUrut') || Number.MAX_SAFE_INTEGER;
 }
 
+// Baca dokumen lock per pengguna agar dua permintaan pinjam paralel tidak melewati kuota pinjaman.
 async function readBorrower(db, tx, loans, uid, now) {
   const guard = db.collection('libraryBorrowLocks').doc(uid);
   await tx.get(guard);
@@ -146,6 +155,7 @@ function canBorrow(existing, bookId, type) {
     (type === 'kilat' || existing.filter(data => typeOf(data) === 'pinjam').length < 3);
 }
 
+// Buat dokumen pinjaman baru (2 jam untuk sesi kilat, 7 hari untuk pinjaman reguler) dan perbarui lock.
 function writeLoan(tx, loans, guard, book, uid, type, now) {
   const newLoan = loans.doc();
   const profile = book.data();
@@ -159,6 +169,7 @@ function writeLoan(tx, loans, guard, book, uid, type, now) {
   return newLoan;
 }
 
+// Tutup hingga 30 pinjaman aktif yang sudah lewat jatuh tempo agar stok kembali tersedia atau berpindah ke antrean.
 export async function settleOverdueLoans(db) {
   const now = Date.now();
   const snapshot = await db.collection('loans').where('status', 'in', LOAN_OPEN)

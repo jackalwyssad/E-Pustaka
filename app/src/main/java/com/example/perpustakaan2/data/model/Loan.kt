@@ -1,5 +1,9 @@
 package com.example.perpustakaan2.data.model
 
+// Model data transaksi peminjaman buku (reguler maupun sesi kilat) di koleksi Firestore "loans".
+// Dipakai oleh LoanRepository, LoanAdapter, AdminLoanAdapter, BookshelfFragment,
+// ReadingHistoryActivity, AdminLoansActivity, serta layanan sinkronisasi dan pengingat.
+
 import com.google.firebase.firestore.DocumentSnapshot
 
 data class Loan(
@@ -17,6 +21,7 @@ data class Loan(
     val status: String = "aktif",
     val urlPdf: String = ""
 ) {
+    // Alias berbahasa Inggris untuk properti utama pinjaman.
     val bookTitle: String get() = judulBuku
     val bookCoverUrl: String get() = urlSampul
     val pdfUrl: String get() = urlPdf
@@ -24,6 +29,7 @@ data class Loan(
     val totalPages: Int get() = jumlahHalaman
 
     companion object {
+        // Konversi dokumen Firestore ke Loan dengan konversi aman untuk field angka dan timestamp.
         fun fromSnapshot(doc: DocumentSnapshot): Loan {
             val data = doc.data ?: return Loan(id = doc.id)
 

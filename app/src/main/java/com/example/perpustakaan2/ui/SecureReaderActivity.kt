@@ -1,3 +1,5 @@
+// Pembaca buku aman (FLAG_SECURE) yang memuat gambar halaman langsung dari server tanpa menyimpan PDF di perangkat.
+// Terhubung ke EpustakaApi (/reader/:bookId, /reader/:bookId/page/:n, /reader/:bookId/progress), LoanRepository, dan FirebaseAuth.
 package com.example.perpustakaan2.ui
 
 import com.example.perpustakaan2.util.Constants
@@ -58,6 +60,7 @@ class SecureReaderActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Blokir tangkapan layar dan perekaman layar selama pembaca aman terbuka.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         pageNumber = savedInstanceState?.getInt("page") ?: 0
         val root = LinearLayout(this).apply {
@@ -104,6 +107,7 @@ class SecureReaderActivity : AppCompatActivity() {
         bindZoom()
     }
 
+    // Mulai sesi baca dan jadwalkan pengecekan ulang masa akses maksimal tiap 30 detik atau tepat saat masa akses habis.
     override fun onStart() {
         super.onStart()
         session = lifecycleScope.launch {
@@ -144,6 +148,7 @@ class SecureReaderActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    // Ambil metadata buku, batas halaman, dan sisa waktu akses dari server.
     private suspend fun refreshAccess() {
         require(book.matches(Regex("[\\w-]{1,120}"))) { "Identitas buku tidak valid." }
         val result = api.get("$readerPath?access=$access")
@@ -156,6 +161,7 @@ class SecureReaderActivity : AppCompatActivity() {
         toolbar.title = result.getString("title")
     }
 
+    // Unduh bitmap satu halaman dari server, perbarui indikator, lalu simpan progres halaman.
     private fun loadPage(number: Int) {
         if (number !in 1..maxPage) return
         request?.cancel()
@@ -184,6 +190,7 @@ class SecureReaderActivity : AppCompatActivity() {
         }
     }
 
+    // Kosongkan gambar saat gagal; jika akses habis (403) pada mode penuh, tawarkan pindah ke cuplikan.
     private fun clearPage(error: Exception) {
         image.setImageDrawable(null)
         previous.isEnabled = false
@@ -198,6 +205,7 @@ class SecureReaderActivity : AppCompatActivity() {
         }
     }
 
+    // Simpan halaman terakhir secara berurutan ke endpoint reader backend dan koleksi pinjaman lokal.
     private fun saveProgress(number: Int) {
         if (access == "preview") return
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
@@ -212,7 +220,7 @@ class SecureReaderActivity : AppCompatActivity() {
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                // A missing progress update does not change the current reading session.
+                // Gagal simpan progres tidak perlu mengganggu sesi baca yang sedang berjalan.
             }
         }
     }
@@ -231,6 +239,7 @@ class SecureReaderActivity : AppCompatActivity() {
     private fun bookmarkKey(): String = "${FirebaseAuth.getInstance().currentUser?.uid ?: "guest"}/$book"
     private val bookmarks by lazy { getSharedPreferences("epustaka_page_bookmarks", MODE_PRIVATE) }
 
+    // Tambah atau hapus penanda halaman di SharedPreferences per pengguna dan buku.
     private fun toggleBookmark() {
         if (pageNumber <= 0 || image.drawable == null) return
         val pages = bookmarks.getStringSet(bookmarkKey(), emptySet()).orEmpty().toMutableSet()
@@ -258,6 +267,7 @@ class SecureReaderActivity : AppCompatActivity() {
         image.translationY = 0f
     }
 
+    // Pasang gestur pinch-to-zoom (1x sampai 4x) dan geser halaman dengan satu jari saat diperbesar.
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun bindZoom() {
         val detector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {

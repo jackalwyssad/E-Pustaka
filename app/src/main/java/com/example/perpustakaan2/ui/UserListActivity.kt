@@ -1,3 +1,5 @@
+// Halaman manajemen daftar anggota perpustakaan khusus admin untuk melihat pengguna dan mengubah peran.
+// Terhubung ke UserRepository (Firestore koleksi users) dan UserAdapter.
 package com.example.perpustakaan2.ui
 
 import com.example.perpustakaan2.util.Constants
@@ -45,6 +47,7 @@ class UserListActivity : AppCompatActivity() {
         }
     }
 
+    // Dengarkan daftar seluruh pengguna secara realtime dari Firestore.
     private fun observeUsers() {
         lifecycleScope.launch {
             userRepository.getAllUsersFlow().collectLatest { users ->
@@ -54,6 +57,7 @@ class UserListActivity : AppCompatActivity() {
         }
     }
 
+    // Minta konfirmasi admin lalu ubah peran pengguna antara admin dan member.
     private fun toggleUserRole(user: User) {
         val newRole = if (user.role.equals("admin", ignoreCase = true)) "member" else "admin"
         val actionText = if (newRole == "admin") "menaikkan menjadi Admin" else "menurunkan menjadi Member"

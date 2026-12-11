@@ -1,8 +1,11 @@
+// Penyusun data laporan admin untuk tab perpustakaan (library) dan langganan/pembayaran (plus).
+// Dipanggil oleh GET /reports di http-api.js serta memakai rentang waktu WIB dari domain.js dan koleksi membership dari payments.js.
 import { DAY, LOAN_OPEN, reportWindow } from './domain.js';
 import { membershipCollection } from './payments.js';
 
 const MAX_ROWS = 5000;
 
+// Pilih jenis laporan (library atau plus) sesuai parameter query dan batas tanggal WIB.
 export async function adminReport(db, request, now = Date.now(), mode = 'sandbox') {
   const window = reportWindow(request.start, request.end);
   switch (request.tab) {
@@ -12,6 +15,7 @@ export async function adminReport(db, request, now = Date.now(), mode = 'sandbox
   }
 }
 
+// Kumpulkan metrik peminjaman, sesi kilat, pengembalian, antrean, pembaca Plus unik, dan rekap per judul buku.
 async function libraryReport(db, { from, to }, now) {
   const loans = db.collection('loans');
   const queue = db.collection('queue');
@@ -50,6 +54,7 @@ async function libraryReport(db, { from, to }, now) {
   };
 }
 
+// Kumpulkan metrik langganan Plus, omzet/refund, tabel pesanan QRIS, dan metadata bukti bayar untuk verifikasi admin.
 async function plusReport(db, { from, to }, now, mode) {
   const orders = db.collection('paymentOrders').where('mode', '==', mode);
   const memberships = db.collection(membershipCollection(mode));
@@ -114,6 +119,7 @@ function inRange(query, field, from, to) {
   return query.where(field, '>=', from).where(field, '<', to);
 }
 
+// Ambil dokumen dengan batas pengaman MAX_ROWS (5000) agar query laporan tidak menghabiskan kuota baca.
 async function rows(query) {
   const result = await query.limit(MAX_ROWS + 1).get();
   if (result.size > MAX_ROWS) throw new Error('Data terlalu banyak. Persempit rentang laporan.');

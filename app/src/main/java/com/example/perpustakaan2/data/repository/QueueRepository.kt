@@ -10,6 +10,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
+/**
+ * Kelola antrean peminjaman buku (daftar antre, batal antre, cek status, dan klaim saat buku tersedia).
+ * Terhubung ke koleksi Firestore `queue` dan `books`, serta `EpustakaApi`, `LoanRepository`, dan `BookRepository`.
+ * Dipakai di BookDetailActivity, BookshelfFragment, dan MainActivity.
+ */
 class QueueRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
     private val loanRepository: LoanRepository = LoanRepository(firestore),
@@ -18,6 +23,7 @@ class QueueRepository(
     private val queueCollection = firestore.collection(Constants.COLLECTION_QUEUE)
     private val booksCollection = firestore.collection(Constants.COLLECTION_BOOKS)
 
+    // Daftarkan pengguna ke antrean buku; cegah duplikat, hitung nomor urut, lalu picu cek stok dinamis.
     suspend fun joinQueue(userId: String, book: Book, tipe: String = Constants.TIPE_PINJAM): Result<Int> {
         if (EpustakaApi.protectedBuild) return libraryAction("join", "bookId", book.id, tipe).mapCatching { it.getInt("number") }
         return try {
@@ -73,6 +79,7 @@ class QueueRepository(
                 bookRef.update("jumlahAntrian", currentQueueCount + 1).await()
             }
 
+            // Khusus antrean pinjam reguler, cek apakah jumlah antrean sudah cukup untuk memicu bonus stok dinamis.
             if (tipe == Constants.TIPE_PINJAM) {
                 bookRepository.recalculateDynamicStock(effectiveBookId)
             }
@@ -83,6 +90,7 @@ class QueueRepository(
         }
     }
 
+    // Batalkan antrean pengguna; jika statusnya sudah tersedia, oper giliran ke pengantre berikutnya atau pulihkan stok.
     suspend fun cancelQueue(queueId: String, bookId: String): Result<Unit> {
         if (EpustakaApi.protectedBuild) return libraryAction("cancel", "queueId", queueId).map { Unit }
         return try {
@@ -92,6 +100,7 @@ class QueueRepository(
 
             queueRef.delete().await()
 
+            // Slot dari antrean berstatus tersedia harus diteruskan ke urutan berikutnya agar tidak menggantung.
             if (wasAvailable) {
                 val waitingSnap = queueCollection
                     .whereEqualTo("bookId", bookId)
@@ -127,6 +136,7 @@ class QueueRepository(
         }
     }
 
+    // Cek apakah pengguna sedang mengantre atau menunggu klaim untuk satu buku tertentu.
     suspend fun getUserQueueForBook(userId: String, bookId: String): QueueEntry? {
         return try {
             val query = queueCollection
@@ -142,6 +152,7 @@ class QueueRepository(
         }
     }
 
+    // Pantau daftar antrean aktif milik pengguna secara realtime, urut dari yang paling baru didaftar.
     fun getUserQueuesFlow(userId: String): Flow<List<QueueEntry>> = callbackFlow {
         val listener = queueCollection
             .whereEqualTo("userId", userId)
@@ -160,6 +171,7 @@ class QueueRepository(
         awaitClose { listener.remove() }
     }
 
+    // Klaim buku yang status antreannya tersedia menjadi pinjaman aktif lalu kurangi penghitung antrean buku.
     suspend fun claimAvailableBook(queueId: String, userId: String, book: Book): Result<String> {
         if (EpustakaApi.protectedBuild) return libraryAction("claim", "queueId", queueId).mapCatching { it.getString("loanId") }
         return try {

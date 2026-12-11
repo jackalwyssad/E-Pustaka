@@ -1,5 +1,9 @@
 package com.example.perpustakaan2.adapter
 
+// Adapter RecyclerView untuk menampilkan daftar buku di panel admin.
+// Dipakai di AdminDashboardActivity dengan layout item_admin_book dan model Book.
+// Setiap baris punya tombol aksi edit serta hapus buku lewat callback.
+
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -18,12 +22,14 @@ class AdminBookAdapter(
     inner class AdminBookViewHolder(private val binding: ItemAdminBookBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
+        // Mengisi info buku, ringkasan stok/antrian, sampul, dan tombol aksi admin.
         fun bind(book: Book) {
             binding.tvAdminBookTitle.text = book.title
             binding.tvAdminBookAuthor.text = book.author
             binding.tvAdminBookCategory.text = book.category.ifBlank { "Umum" }
             binding.tvAdminBookStock.text = "Stok: ${book.availableStock}/${book.totalStock} • Kilat: ${book.quickReadSlots} • Antrian: ${book.queueCount}"
 
+            // Muat gambar sampul dari URL, pakai ikon bawaan kalau kosong atau gagal.
             if (book.coverUrl.isNotBlank()) {
                 binding.ivAdminBookCover.load(book.coverUrl) {
                     crossfade(true)
@@ -34,6 +40,7 @@ class AdminBookAdapter(
                 binding.ivAdminBookCover.setImageResource(R.drawable.ic_book)
             }
 
+            // Teruskan klik edit dan hapus ke halaman pemanggil.
             binding.btnEditBook.setOnClickListener { onEditClick(book) }
             binding.btnDeleteBook.setOnClickListener { onDeleteClick(book) }
         }

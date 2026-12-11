@@ -13,6 +13,9 @@ import com.example.perpustakaan2.databinding.DialogForgotPasswordBinding
 import com.example.perpustakaan2.util.Constants
 import kotlinx.coroutines.launch
 
+// Halaman masuk akun (member/admin), reset kata sandi, dan opsi lanjut sebagai tamu.
+// Memakai layout activity_login.xml dan dialog_forgot_password.xml, terhubung ke AuthRepository.
+// Mengarahkan admin ke AdminDashboardActivity, member atau tamu ke MainActivity, dan pendaftaran ke RegisterActivity.
 class LoginActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityLoginBinding
@@ -26,6 +29,7 @@ class LoginActivity : AppCompatActivity() {
         setupListeners()
     }
 
+    // Tangani klik masuk akun, lupa kata sandi, mode tamu, dan pindah ke halaman daftar.
     private fun setupListeners() {
         binding.btnLogin.setOnClickListener {
             val email = binding.etEmail.text.toString().trim()
@@ -72,6 +76,7 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
+    // Tampilkan dialog input email untuk mengirim tautan reset kata sandi lewat AuthRepository.
     private fun showForgotPasswordDialog() {
         val dialogBinding = DialogForgotPasswordBinding.inflate(layoutInflater)
         val currentEmailInput = binding.etEmail.text.toString().trim()

@@ -29,6 +29,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+// Halaman detail buku: tampilkan info, stok, pinjam reguler/kilat, antrean, favorit, dan ulasan pembaca.
+// Memakai layout activity_book_detail.xml dan dialog_review.xml; terhubung ke AuthRepository, BookRepository,
+// LoanRepository, QueueRepository, Firestore (pantau hapus buku real-time), serta EpustakaApi (/plus).
+// Membuka PdfReaderActivity untuk baca/preview dan SecureReaderActivity untuk akses baca E-Pustaka Plus.
 class BookDetailActivity : AppCompatActivity() {
 
     companion object {
@@ -71,6 +75,7 @@ class BookDetailActivity : AppCompatActivity() {
         observeData()
     }
 
+    // Atur tombol kembali dan aksi tambah atau hapus buku dari daftar favorit.
     private fun setupToolbar() {
         binding.toolbarDetail.setNavigationOnClickListener { finish() }
 
@@ -86,6 +91,7 @@ class BookDetailActivity : AppCompatActivity() {
         }
     }
 
+    // Siapkan daftar ulasan pembaca lengkap dengan opsi edit dan hapus untuk ulasan milik sendiri.
     private fun setupReviewsRecyclerView() {
         val currentUid = authRepository.currentUser?.uid ?: ""
         reviewAdapter = ReviewAdapter(
@@ -100,6 +106,7 @@ class BookDetailActivity : AppCompatActivity() {
         }
     }
 
+    // Pasang aksi baca Plus, lanjut baca, perpanjang, kembalikan, preview, pinjam/antre reguler & kilat, dan ulasan.
     private fun setupButtons() {
         binding.btnPlusRead.setOnClickListener {
             startActivity(SecureReaderActivity.open(this, bookId, "plus"))
@@ -336,6 +343,7 @@ class BookDetailActivity : AppCompatActivity() {
         }
     }
 
+    // Muat ulang data buku dari repository dan tutup halaman kalau buku sudah dihapus admin.
     private fun refreshBook() {
         lifecycleScope.launch {
             val res = bookRepository.getBookById(bookId)
@@ -351,6 +359,7 @@ class BookDetailActivity : AppCompatActivity() {
         }
     }
 
+    // Pantau perubahan buku, ulasan, pinjaman aktif, riwayat (syarat ulasan), antrean, dan status favorit.
     private fun observeData() {
         val currentUid = authRepository.currentUser?.uid
 
@@ -424,6 +433,7 @@ class BookDetailActivity : AppCompatActivity() {
         }
     }
 
+    // Isi tampilan detail buku: judul, rating, metrik, progres stok, sinopsis, dan sampul.
     private fun bindBook(book: Book) {
         binding.tvDetailTitle.text = book.judul
         binding.tvDetailAuthor.text = book.penulis
@@ -459,6 +469,7 @@ class BookDetailActivity : AppCompatActivity() {
         updateLoanAndQueueUI()
     }
 
+    // Sesuaikan tombol aksi sesuai kondisi: pinjaman aktif (termasuk auto-kembali lewat tempo), antrean, atau stok.
     private fun updateLoanAndQueueUI() {
         val book = currentBook ?: return
 
@@ -559,6 +570,7 @@ class BookDetailActivity : AppCompatActivity() {
         }
     }
 
+    // Buka PdfReaderActivity dengan parameter buku, mode preview, atau detail pinjaman aktif.
     private fun openPdfReader(
         pdfUrl: String,
         isPreview: Boolean,
@@ -582,6 +594,7 @@ class BookDetailActivity : AppCompatActivity() {
         startActivity(intent)
     }
 
+    // Tampilkan dialog tambah atau edit ulasan beserta rating bintang 1 sampai 5.
     private fun showReviewDialog(existingReview: Review?) {
         val dialogBinding = DialogReviewBinding.inflate(LayoutInflater.from(this))
         val isEdit = existingReview != null
@@ -641,6 +654,7 @@ class BookDetailActivity : AppCompatActivity() {
             .show()
     }
 
+    // Konfirmasi sebelum menghapus ulasan milik pengguna.
     private fun showDeleteReviewDialog(review: Review) {
         val currentUid = authRepository.currentUser?.uid ?: return
         AlertDialog.Builder(this)
@@ -664,6 +678,7 @@ class BookDetailActivity : AppCompatActivity() {
             .show()
     }
 
+    // Segarkan data buku dan cek status aktif E-Pustaka Plus untuk menampilkan tombol Baca Plus.
     override fun onResume() {
         super.onResume()
         refreshBook()

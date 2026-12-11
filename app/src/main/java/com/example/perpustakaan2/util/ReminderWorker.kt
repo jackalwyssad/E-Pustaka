@@ -15,6 +15,11 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.TimeUnit
 
+/**
+ * Worker periodik WorkManager (tiap 15 menit saat online) sebagai cadangan pengingat pinjaman dan antrean.
+ * Terhubung ke Firebase Auth, koleksi Firestore `loans` dan `queue`, serta `NotificationHelper`.
+ * Dijadwalkan dari MainActivity untuk melengkapi LibrarySyncService saat aplikasi sedang tidak aktif.
+ */
 class ReminderWorker(
     appContext: Context,
     workerParams: WorkerParameters
@@ -24,6 +29,7 @@ class ReminderWorker(
         private const val UNIQUE_WORK_NAME = "epustaka_background_reminders"
         private const val KILAT_REMINDER_WINDOW_MS = 15L * 60_000L
 
+        // Daftarkan pekerjaan periodik unik setiap 15 menit yang hanya berjalan ketika koneksi internet aktif.
         fun schedule(context: Context) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -43,6 +49,7 @@ class ReminderWorker(
         }
     }
 
+    // Ambil pinjaman dan antrean milik pengguna yang sedang login lalu picu notifikasi pengingat yang relevan.
     override suspend fun doWork(): Result {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return Result.success()
         if (!NotificationHelper.hasNotificationPermission(applicationContext)) {
@@ -52,6 +59,7 @@ class ReminderWorker(
         val firestore = FirebaseFirestore.getInstance()
         val now = System.currentTimeMillis()
 
+        // Cek pinjaman aktif yang tersisa kurang dari 15 menit (kilat) atau 24 jam (reguler).
         try {
             val loanDocs = firestore.collection(Constants.COLLECTION_LOANS)
                 .whereEqualTo("userId", uid)
@@ -77,6 +85,7 @@ class ReminderWorker(
             }
         } catch (_: Exception) {}
 
+        // Cek perubahan status antrean menjadi tersedia atau sudah dipinjam otomatis.
         try {
             val queueDocs = firestore.collection(Constants.COLLECTION_QUEUE)
                 .whereEqualTo("userId", uid)

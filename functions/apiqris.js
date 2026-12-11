@@ -1,9 +1,12 @@
+// Konektor pembayaran QRIS via APIQris (pembuatan invoice, cek status, normalisasi respons, dan verifikasi webhook).
+// Dipakai oleh index.js dan local-server.js, serta memanfaatkan batas harga dari domain.js dan mesin transaksi di payments.js.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { MAX_QRIS_TOTAL, MIN_PLUS_PRICE, PRICE } from './domain.js';
 import { paymentService } from './payments.js';
 
 const HOST = 'https://app.apiqris.com';
 
+// Susun paymentService berbasis APIQris dari variabel lingkungan (mode live/sandbox, harga dasar, dan opsi kode unik).
 export function configuredApiQris(db, key, secret, env = process.env, request = fetch) {
   const mode = env.APIQRIS_MODE === 'live' ? 'live' : 'sandbox';
   const price = env.APIQRIS_PLUS_PRICE ? Number(env.APIQRIS_PLUS_PRICE) : PRICE;
@@ -18,6 +21,7 @@ export function configuredApiQris(db, key, secret, env = process.env, request = 
   }), price);
 }
 
+// Buat adapter provider APIQris yang kompatibel dengan antarmuka paymentService.
 export function apiqrisConnector({
   key, secret, mode = 'sandbox', checkout = false, maxDifference = mode === 'sandbox' ? 999 : 0,
   uniqueMode, accountId, callbackUrl, request = fetch
@@ -28,6 +32,7 @@ export function apiqrisConnector({
     ? maxDifference : 0;
   const maxPrice = MAX_QRIS_TOTAL - (mode === 'sandbox' || uniqueMode === 'add' ? differenceLimit : 0);
 
+  // Helper request HTTP ke REST API APIQris v1 dengan Bearer token dan timeout 10 detik.
   async function call(path, payload) {
     const response = await request(HOST + '/v1' + path, {
       method: payload ? 'POST' : 'GET',
@@ -46,6 +51,7 @@ export function apiqrisConnector({
     return payloadJson.data ?? payloadJson;
   }
 
+  // Validasi dan petakan payload invoice APIQris ke format internal; kalau ada kejanggalan, kembalikan status syncing.
   function normalize(invoice, order) {
     const totalAmount = invoice.total_amount;
     const difference = invoice.unique_code;
@@ -72,6 +78,7 @@ export function apiqrisConnector({
     if (status === 'paid' && invoice.paid_amount != null && invoice.paid_amount !== totalAmount) {
       return { status: 'syncing' };
     }
+    // Batasi URL gambar QR hanya dari host resmi APIQris agar tidak bisa disisipi tautan asing.
     const legacyQr = `${HOST}/v1/qr/${providerId}.png`;
     const publicQr = `${HOST}/api/public/invoices/${providerId}/qr.png`;
     const qrUrl = [legacyQr, publicQr].includes(invoice.qr_image_url) ? invoice.qr_image_url : undefined;
@@ -94,6 +101,7 @@ export function apiqrisConnector({
   };
 }
 
+// Verifikasi header X-APIQris-Signature memakai HMAC-SHA256 (t=<detik>, v1=<hex>) dengan batas selisih waktu 5 menit.
 export function verifyApiQrisSignature(header, raw, secret, now = Math.floor(Date.now() / 1000)) {
   if (!Buffer.isBuffer(raw) || typeof header !== 'string' || !secret) return false;
   const signature = /^t=(\d{1,12}),\s*v1=([a-f0-9]{64})$/i.exec(header.trim());

@@ -36,6 +36,10 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
+// Halaman utama admin untuk memantau ringkasan katalog, pengguna, dan pinjaman aktif.
+// Memakai layout activity_admin_dashboard.xml, dialog_plus_price.xml, dan dialog_change_admin_password.xml.
+// Terhubung ke BookRepository, CategoryRepository, UserRepository, LoanRepository, AuthRepository, dan EpustakaApi (/admin/plus/price).
+// Menjadi pintu masuk ke AddEditBookActivity, ManageCategoriesActivity, UserListActivity, AdminLoansActivity, dan AdminReportsActivity.
 class AdminDashboardActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityAdminDashboardBinding
@@ -70,6 +74,7 @@ class AdminDashboardActivity : AppCompatActivity() {
         }
     }
 
+    // Siapkan daftar buku katalog admin dengan tombol edit dan hapus per item.
     private fun setupRecyclerView() {
         adminBookAdapter = AdminBookAdapter(
             onEditClick = { book ->
@@ -89,6 +94,7 @@ class AdminDashboardActivity : AppCompatActivity() {
         }
     }
 
+    // Pasang navigasi menu admin, pengaturan harga Plus, ganti sandi, tambah buku, dan seed data contoh.
     private fun setupListeners() {
         binding.cardManageBooks.setOnClickListener {
             binding.scrollAdmin.smoothScrollTo(0, binding.layoutAdminCatalogHeader.top)
@@ -144,6 +150,7 @@ class AdminDashboardActivity : AppCompatActivity() {
         }
     }
 
+    // Ambil pengaturan harga E-Pustaka Plus dari server sebelum membuka dialog ubah harga.
     private fun loadPlusPrice() = lifecycleScope.launch {
         binding.btnPlusPrice.isEnabled = false
         try {
@@ -158,6 +165,7 @@ class AdminDashboardActivity : AppCompatActivity() {
         }
     }
 
+    // Tampilkan dialog ubah harga langganan Plus lengkap dengan validasi rentang dan tombol preset.
     private fun showPlusPriceDialog(settings: JSONObject) {
         val minimum = settings.getLong("minimum")
         val maximum = settings.getLong("maximum")
@@ -247,6 +255,7 @@ class AdminDashboardActivity : AppCompatActivity() {
         }
     }
 
+    // Tampilkan dialog ganti kata sandi akun admin melalui AuthRepository.
     private fun showChangePasswordDialog() {
         val dialogBinding = DialogChangeAdminPasswordBinding.inflate(layoutInflater)
         val layouts = listOf(
@@ -312,6 +321,7 @@ class AdminDashboardActivity : AppCompatActivity() {
         }
     }
 
+    // Pantau perubahan daftar buku, jumlah kategori, pengguna, dan pinjaman aktif secara real-time.
     private fun observeData() {
         lifecycleScope.launch {
             bookRepository.getBooksFlow().collectLatest { books ->
@@ -340,6 +350,7 @@ class AdminDashboardActivity : AppCompatActivity() {
         }
     }
 
+    // Konfirmasi sebelum menghapus buku beserta pinjaman aktif dan antreannya.
     private fun showDeleteBookDialog(book: Book) {
         AlertDialog.Builder(this)
             .setTitle("Hapus Buku")

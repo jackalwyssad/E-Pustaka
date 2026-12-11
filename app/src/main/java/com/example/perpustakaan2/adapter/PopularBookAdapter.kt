@@ -1,5 +1,8 @@
 package com.example.perpustakaan2.adapter
 
+// Adapter daftar buku populer yang digulir menyamping di halaman beranda.
+// Dipakai di HomeFragment dengan layout item_popular_book dan model Book.
+
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -24,6 +27,7 @@ class PopularBookAdapter(
     }
 
     inner class PopularViewHolder(private val binding: ItemPopularBookBinding) : RecyclerView.ViewHolder(binding.root) {
+        // Isi judul, penulis, sampul buku, dan aksi klik kartu ke detail buku.
         fun bind(book: Book) {
             binding.tvPopularTitle.text = book.judul
             binding.tvPopularAuthor.text = book.penulis

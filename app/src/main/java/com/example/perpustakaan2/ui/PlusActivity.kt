@@ -16,6 +16,7 @@ import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -34,6 +35,7 @@ import coil.load
 import coil.size.Size
 import com.example.perpustakaan2.R
 import com.example.perpustakaan2.data.repository.EpustakaApi
+import com.example.perpustakaan2.util.UserMessage
 import com.example.perpustakaan2.databinding.ActivityPlusBinding
 import com.example.perpustakaan2.databinding.DialogPaymentSuccessBinding
 import com.example.perpustakaan2.databinding.DialogUploadProofBinding
@@ -49,6 +51,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -686,6 +689,7 @@ class PlusActivity : AppCompatActivity() {
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
+                    Log.e("PlusActivity", "Gagal mengunggah bukti pembayaran untuk $orderId", error)
                     dialogBinding.tvUploadProofError.text =
                         Constants.translateError(error, "Gagal mengunggah bukti pembayaran. Coba lagi.")
                     dialogBinding.tvUploadProofError.visibility = View.VISIBLE
@@ -701,69 +705,83 @@ class PlusActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    // Perkecil dimensi gambar ke maksimal 1280px dan kompres ke JPEG kualitas 82 sebelum diunggah ke server.
+    // Salin foto pilihan ke file sementara lalu perkecil maksimal 1280px dan kompres ke JPEG kualitas 82.
     private fun compressUriToJpeg(uri: Uri): ByteArray {
         val maxSide = 1280
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, bounds)
-        } ?: throw IllegalStateException("Foto tidak dapat dibaca.")
+        val tempFile = File.createTempFile("epustaka-proof-", ".img", cacheDir)
+        try {
+            val copied = contentResolver.openInputStream(uri)?.use { input ->
+                tempFile.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw UserMessage("Foto tidak dapat dibaca. Coba pilih foto lain.")
+            if (copied <= 0L || tempFile.length() <= 0L) {
+                throw UserMessage("Berkas foto kosong. Pilih foto lain.")
+            }
 
-        val decoded = if (bounds.outWidth > 0 && bounds.outHeight > 0) {
-            var sample = 1
-            while (bounds.outWidth / sample > maxSide * 2 || bounds.outHeight / sample > maxSide * 2) {
-                sample *= 2
-            }
-            contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(
-                    stream,
-                    null,
-                    BitmapFactory.Options().apply { inSampleSize = sample }
-                )
-            }
-        } else {
-            null
-        } ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val longest = maxOf(info.size.width, info.size.height)
-                if (longest > maxSide) {
-                    val scale = maxSide.toFloat() / longest.toFloat()
-                    decoder.setTargetSize(
-                        (info.size.width * scale).toInt().coerceAtLeast(1),
-                        (info.size.height * scale).toInt().coerceAtLeast(1)
-                    )
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
+
+            val decoded = if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                var sample = 1
+                while (bounds.outWidth / sample > maxSide * 2 || bounds.outHeight / sample > maxSide * 2) {
+                    sample *= 2
                 }
-            }
-        } else {
-            null
-        } ?: throw IllegalStateException("Berkas gambar tidak dapat diproses.")
-
-        val finalBitmap = try {
-            val longest = maxOf(decoded.width, decoded.height)
-            if (longest > maxSide) {
-                val scale = maxSide.toFloat() / longest.toFloat()
-                Bitmap.createScaledBitmap(
-                    decoded,
-                    (decoded.width * scale).toInt().coerceAtLeast(1),
-                    (decoded.height * scale).toInt().coerceAtLeast(1),
-                    true
+                BitmapFactory.decodeFile(
+                    tempFile.absolutePath,
+                    BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
                 )
             } else {
-                decoded
-            }
-        } catch (e: Exception) {
-            decoded.recycle()
-            throw e
-        }
+                null
+            } ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(tempFile)) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val longest = maxOf(info.size.width, info.size.height)
+                    if (longest > maxSide) {
+                        val scale = maxSide.toFloat() / longest.toFloat()
+                        decoder.setTargetSize(
+                            (info.size.width * scale).toInt().coerceAtLeast(1),
+                            (info.size.height * scale).toInt().coerceAtLeast(1)
+                        )
+                    }
+                }
+            } else {
+                null
+            } ?: throw UserMessage("Format foto tidak didukung. Pilih foto screenshot JPG atau PNG.")
 
-        return try {
-            val out = ByteArrayOutputStream()
-            finalBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
-            out.toByteArray()
+            val finalBitmap = try {
+                val longest = maxOf(decoded.width, decoded.height)
+                if (longest > maxSide) {
+                    val scale = maxSide.toFloat() / longest.toFloat()
+                    Bitmap.createScaledBitmap(
+                        decoded,
+                        (decoded.width * scale).toInt().coerceAtLeast(1),
+                        (decoded.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
+                } else {
+                    decoded
+                }
+            } catch (e: Exception) {
+                decoded.recycle()
+                throw e
+            }
+
+            return try {
+                val out = ByteArrayOutputStream()
+                val ok = finalBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                val bytes = out.toByteArray()
+                if (!ok || bytes.size < 4 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) {
+                    throw UserMessage("Foto gagal diproses. Coba pilih foto lain.")
+                }
+                bytes
+            } finally {
+                if (finalBitmap !== decoded) finalBitmap.recycle()
+                decoded.recycle()
+            }
         } finally {
-            if (finalBitmap !== decoded) finalBitmap.recycle()
-            decoded.recycle()
+            tempFile.delete()
         }
     }
 

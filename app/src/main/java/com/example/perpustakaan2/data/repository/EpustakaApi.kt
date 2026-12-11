@@ -2,6 +2,7 @@ package com.example.perpustakaan2.data.repository
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
 import com.example.perpustakaan2.BuildConfig
 import com.example.perpustakaan2.util.UserMessage
 import com.google.firebase.auth.FirebaseAuth
@@ -73,9 +74,10 @@ internal class EpustakaApi {
                 connection.outputStream.use { it.write(jpegBytes) }
                 val code = connection.responseCode
                 if (code !in 200..299) {
-                    val message = connection.errorStream?.bufferedReader()?.use { reader ->
-                        runCatching { JSONObject(reader.readText()).optString("message") }.getOrNull()
-                    }
+                    val rawError = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    Log.e("EpustakaApi", "uploadPaymentProof($orderId) HTTP $code: $rawError")
+                    val message = runCatching { JSONObject(rawError).optString("message") }.getOrNull()
+                        ?.takeIf { it.isNotBlank() }
                     throw ApiError(code, message, "Bukti pembayaran belum bisa dikirim. Coba lagi.")
                 }
                 JSONObject(connection.inputStream.use { it.readBytes().decodeToString() })

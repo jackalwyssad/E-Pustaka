@@ -6,7 +6,10 @@ import { parseServiceAccountJson } from './firebase-env.js';
 import { createApiHandler } from './http-api.js';
 import { settleOverdueLoans } from './library.js';
 import { createLocalApp } from './local-app.js';
-import { localMediaDirectory, localPages, localPageSaver, s3ConfigFromEnv, s3Pages, s3PageSaver } from './media.js';
+import {
+  localMediaDirectory, localPages, localPageSaver, localProofReader, localProofSaver,
+  s3ConfigFromEnv, s3Pages, s3PageSaver, s3ProofReader, s3ProofSaver
+} from './media.js';
 import { publishBookPdf } from './publish.js';
 
 const serviceAccount = parseServiceAccountJson(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
@@ -27,9 +30,11 @@ const s3Config = s3ConfigFromEnv();
 const mediaDir = s3Config ? null : localMediaDirectory();
 const openPage = s3Config ? s3Pages(s3Config) : localPages(mediaDir);
 const savePage = s3Config ? s3PageSaver(s3Config) : localPageSaver(mediaDir);
+const openProof = s3Config ? s3ProofReader(s3Config) : localProofReader(mediaDir);
+const saveProof = s3Config ? s3ProofSaver(s3Config) : localProofSaver(mediaDir);
 const app = createLocalApp(createApiHandler({
   db, verifyIdToken: token => getAuth(firebase).verifyIdToken(token),
-  openPage,
+  openPage, openProof, saveProof,
   publishBook: (bookId, pdfBuffer) => publishBookPdf({ db, savePage, bookId, pdfBuffer }),
   createPayments: () => payments, webhookPath: '/webhook/apiqris'
 }));

@@ -1,10 +1,13 @@
+import { pipeline } from 'node:stream/promises';
 import { adminReport } from './reports.js';
 import { readerRequest } from './reader.js';
 import { libraryAction } from './library.js';
 
 const PROMO_VERSION = 2;
 
-export function createApiHandler({ db, verifyIdToken, openPage, createPayments, webhookPath, publishBook }) {
+export function createApiHandler({
+  db, verifyIdToken, openPage, createPayments, webhookPath, publishBook, saveProof, openProof
+}) {
   return async (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.set('X-Content-Type-Options', 'nosniff');
@@ -26,6 +29,16 @@ export function createApiHandler({ db, verifyIdToken, openPage, createPayments, 
         const pdfBuffer = Buffer.isBuffer(req.body) ? req.body : req.rawBody;
         return res.json(await publishBook(pdfBookId, pdfBuffer));
       }
+      const proofUploadOrderId = /^\/plus\/order\/(ep-[\da-f-]{36})\/proof$/.exec(path)?.[1];
+      if (proofUploadOrderId && req.method === 'POST' && req.is('image/jpeg')) {
+        if (!user) return res.status(401).json({ message: 'Silakan masuk kembali.' });
+        if (user.admin === true) return res.sendStatus(403);
+        if (!saveProof) return res.status(503).json({ message: 'Layanan bukti pembayaran belum aktif.' });
+        const jpegBuffer = Buffer.isBuffer(req.body) ? req.body : req.rawBody;
+        const note = decodeProofNote(req.get('X-Proof-Note'));
+        const updated = await payments.submitProof(proofUploadOrderId, user.uid, jpegBuffer, note, saveProof);
+        return updated ? res.json(updated) : res.status(404).json({ message: 'Pesanan tidak ditemukan.' });
+      }
       const limited = req.method === 'GET' || (req.method === 'POST' && req.is('application/json'));
       if (!limited) return res.sendStatus(405);
       if (path.startsWith('/reader/')) {
@@ -43,6 +56,24 @@ export function createApiHandler({ db, verifyIdToken, openPage, createPayments, 
         if (user.admin !== true) return res.status(403).json({ message: 'Konfirmasi pembayaran hanya tersedia untuk admin.' });
         const confirmed = await payments.confirmManual(confirmOrderId, user.uid);
         return confirmed ? res.json(confirmed) : res.status(404).json({ message: 'Pesanan tidak ditemukan.' });
+      }
+      const rejectProofOrderId = /^\/admin\/plus\/order\/(ep-[\da-f-]{36})\/reject-proof$/.exec(path)?.[1];
+      if (rejectProofOrderId && req.method === 'POST') {
+        if (user.admin !== true) return res.status(403).json({ message: 'Konfirmasi pembayaran hanya tersedia untuk admin.' });
+        const rejected = await payments.rejectProof(rejectProofOrderId, user.uid, req.body?.reason);
+        return rejected ? res.json(rejected) : res.status(404).json({ message: 'Pesanan tidak ditemukan.' });
+      }
+      const viewProofOrderId = /^\/admin\/plus\/order\/(ep-[\da-f-]{36})\/proof$/.exec(path)?.[1];
+      if (viewProofOrderId && req.method === 'GET') {
+        if (user.admin !== true) return res.status(403).json({ message: 'Bukti pembayaran hanya tersedia untuk admin.' });
+        if (!openProof) return res.status(503).json({ message: 'Layanan bukti pembayaran belum aktif.' });
+        const proofKey = await payments.getProofKey(viewProofOrderId);
+        if (!proofKey) return res.status(404).json({ message: 'Bukti pembayaran belum diunggah.' });
+        const streamFactory = await openProof(proofKey);
+        if (!streamFactory) return res.status(404).json({ message: 'Bukti pembayaran tidak ditemukan.' });
+        res.type('image/jpeg');
+        await pipeline(streamFactory(), res);
+        return;
       }
       if (path === '/reports' && req.method === 'GET') {
         if (user.admin !== true) return res.status(403).json({ message: 'Laporan hanya tersedia untuk admin.' });
@@ -108,4 +139,13 @@ async function identify(req, verifyIdToken) {
   const token = /^Bearer ([\w.-]+)$/.exec(header)?.[1];
   if (!token) throw Object.assign(new Error('Token tidak valid.'), { status: 401 });
   return verifyIdToken(token);
+}
+
+function decodeProofNote(headerValue) {
+  if (!headerValue) return '';
+  try {
+    return decodeURIComponent(headerValue);
+  } catch {
+    return String(headerValue);
+  }
 }

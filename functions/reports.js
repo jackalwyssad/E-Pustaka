@@ -84,7 +84,14 @@ async function plusReport(db, { from, to }, now, mode) {
       order.id, order.uid, order.providerId || '', String(order.amount), String(order.totalAmount ?? order.amount),
       stateLabels[order.status] || order.status,
       wib(order.paidAt), wib(order.activatedAt), wib(order.checkedAt)
-    ])
+    ]),
+    orderMeta: Object.fromEntries([...appOrders.values()].map(order => [order.id, {
+      hasProof: Boolean(order.proofKey),
+      proofUploadedAt: order.proofUploadedAt || 0,
+      proofNote: order.proofNote || '',
+      proofRejectedReason: order.proofRejectedReason || '',
+      confirmedManually: order.confirmedManually === true
+    }]))
   };
 }
 

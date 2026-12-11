@@ -332,7 +332,8 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
         firstPurchase,
         checkedAt: now,
         confirmedManually: true,
-        confirmedBy: adminUid
+        confirmedBy: adminUid,
+        proofRejectedReason: null
       };
       tx.set(memberRef, { ...periods, updatedAt: now });
       if (paymentRef && !assignment?.exists) tx.create(paymentRef, { orderId: orderRef.id });
@@ -345,7 +346,74 @@ export function paymentService(db, provider, defaultPrice = PRICE) {
     return publicOrder(updated);
   }
 
-  return { create, state, pricing, setPrice, reconcile, confirmManual, webhook, refreshPending, mode };
+  async function submitProof(id, uid, jpegBuffer, note, saveProof) {
+    if (!/^ep-[\da-f-]{36}$/.test(id || '')) return null;
+    if (!Buffer.isBuffer(jpegBuffer) || jpegBuffer.length === 0) {
+      throw Object.assign(new Error('Foto bukti pembayaran kosong.'), { status: 400 });
+    }
+    if (jpegBuffer.length > 5 * 1024 * 1024) {
+      throw Object.assign(new Error('Ukuran foto bukti maksimal 5 MB.'), { status: 413 });
+    }
+    if (jpegBuffer.length < 4 || jpegBuffer[0] !== 0xff || jpegBuffer[1] !== 0xd8) {
+      throw Object.assign(new Error('Format foto bukti harus JPEG.'), { status: 400 });
+    }
+    const orderRef = orders.doc(id);
+    const snap = await orderRef.get();
+    const order = snap.data();
+    if (!order || !belongs(order) || order.uid !== uid) return null;
+    if (order.status === 'paid') {
+      throw Object.assign(new Error('Pesanan ini sudah lunas.'), { status: 409 });
+    }
+    if (order.status === 'refunded') {
+      throw Object.assign(new Error('Pesanan ini sudah direfund.'), { status: 409 });
+    }
+    const proofKey = `proofs/${id}/${randomUUID()}.jpg`;
+    await saveProof(proofKey, jpegBuffer);
+    const now = Date.now();
+    const cleanNote = String(note || '').trim().slice(0, 240);
+    const updates = {
+      proofKey,
+      proofUploadedAt: now,
+      proofNote: cleanNote,
+      proofRejectedReason: null,
+      proofRejectedAt: null
+    };
+    await orderRef.update(updates);
+    return publicOrder({ ...order, ...updates });
+  }
+
+  async function getProofKey(id) {
+    if (!/^ep-[\da-f-]{36}$/.test(id || '')) return null;
+    const snap = await orders.doc(id).get();
+    const order = snap.data();
+    if (!order || !belongs(order) || !order.proofKey) return null;
+    return order.proofKey;
+  }
+
+  async function rejectProof(id, adminUid, reason = '') {
+    if (!/^ep-[\da-f-]{36}$/.test(id || '')) return null;
+    const orderRef = orders.doc(id);
+    const snap = await orderRef.get();
+    const order = snap.data();
+    if (!order || !belongs(order)) return null;
+    if (order.status === 'paid' || order.status === 'refunded') {
+      throw Object.assign(new Error('Pesanan yang sudah selesai tidak dapat ditolak buktinya.'), { status: 409 });
+    }
+    const cleanReason = String(reason || '').trim().slice(0, 240) ||
+      'Bukti pembayaran belum sesuai. Mohon periksa kembali dan unggah ulang.';
+    const updates = {
+      proofRejectedReason: cleanReason,
+      proofRejectedAt: Date.now(),
+      proofRejectedBy: adminUid
+    };
+    await orderRef.update(updates);
+    return publicOrder({ ...order, ...updates });
+  }
+
+  return {
+    create, state, pricing, setPrice, reconcile, confirmManual,
+    submitProof, getProofKey, rejectProof, webhook, refreshPending, mode
+  };
 }
 
 export function membershipCollection(mode) {
@@ -358,13 +426,21 @@ function serviceTime(value) {
 
 function publicOrder(order) {
   if (!order) return null;
-  const { id, status, amount, totalAmount, qrUrl, providerId, createdAt, expiresAt, paidAt, activatedAt, mode, provider } = order;
+  const {
+    id, status, amount, totalAmount, qrUrl, providerId, createdAt, expiresAt,
+    paidAt, activatedAt, mode, provider, proofUploadedAt, proofNote,
+    proofRejectedReason, confirmedManually
+  } = order;
   return {
     id, status, amount, totalAmount: totalAmount ?? amount, createdAt, expiresAt, mode,
     provider: provider || 'midtrans',
     ...(providerId && { providerId }),
     ...(qrUrl && status === 'pending' && expiresAt > Date.now() && { qrUrl }),
     ...(paidAt && { paidAt }),
-    ...(activatedAt && { activatedAt })
+    ...(activatedAt && { activatedAt }),
+    ...(proofUploadedAt && { proofUploadedAt }),
+    ...(proofNote && { proofNote }),
+    ...(proofRejectedReason && { proofRejectedReason }),
+    ...(confirmedManually && { confirmedManually: true })
   };
 }

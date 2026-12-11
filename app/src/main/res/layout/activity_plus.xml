@@ -658,6 +658,45 @@
                                     app:iconPadding="6dp"
                                     app:iconSize="16dp" />
                             </LinearLayout>
+
+                            <!-- Proof Verification Status Banner -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/cardProofStatusBanner"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:visibility="gone"
+                                app:cardBackgroundColor="@color/gold_star_light"
+                                app:cardCornerRadius="12dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="@color/gold_border"
+                                app:strokeWidth="1dp">
+
+                                <TextView
+                                    android:id="@+id/tvProofStatusBanner"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:lineSpacingExtra="2dp"
+                                    android:paddingHorizontal="12dp"
+                                    android:paddingVertical="10dp"
+                                    android:textColor="@color/primary_dark"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <!-- Fallback Manual Proof Upload Trigger -->
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnUploadProof"
+                                style="@style/Widget.Epustaka.Button.Outlined"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:minHeight="46dp"
+                                android:paddingVertical="8dp"
+                                android:text="Sudah bayar tapi belum terupdate? Unggah Bukti"
+                                android:textColor="@color/primary_dark"
+                                android:textSize="12.5sp"
+                                app:strokeColor="@color/gold_border" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 

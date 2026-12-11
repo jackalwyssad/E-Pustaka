@@ -13,6 +13,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 internal class EpustakaApi {
     companion object {
@@ -33,6 +34,44 @@ internal class EpustakaApi {
         request("/reader/$bookId/page/$number?access=$access", null) { input ->
             BitmapFactory.decodeStream(input) ?: throw UserMessage("Halaman belum bisa ditampilkan. Coba lagi.")
         }
+
+    suspend fun paymentProofImage(orderId: String): Bitmap =
+        request("/admin/plus/order/$orderId/proof", null) { input ->
+            BitmapFactory.decodeStream(input) ?: throw UserMessage("Foto bukti pembayaran gagal ditampilkan.")
+        }
+
+    suspend fun uploadPaymentProof(orderId: String, jpegBytes: ByteArray, note: String = ""): JSONObject {
+        if (!configured) throw UserMessage("Layanan E-Pustaka belum terhubung.")
+        val token = FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
+        return withContext(Dispatchers.IO) {
+            val connection = URL("$endpoint/plus/order/$orderId/proof").openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 45_000
+                connection.instanceFollowRedirects = false
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+                connection.setRequestProperty("Content-Type", "image/jpeg")
+                val trimmedNote = note.trim().take(240)
+                if (trimmedNote.isNotEmpty()) {
+                    connection.setRequestProperty("X-Proof-Note", URLEncoder.encode(trimmedNote, "UTF-8").replace("+", "%20"))
+                }
+                connection.setFixedLengthStreamingMode(jpegBytes.size)
+                connection.outputStream.use { it.write(jpegBytes) }
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    val message = connection.errorStream?.bufferedReader()?.use { reader ->
+                        runCatching { JSONObject(reader.readText()).optString("message") }.getOrNull()
+                    }
+                    throw ApiError(code, message, "Bukti pembayaran belum bisa dikirim. Coba lagi.")
+                }
+                JSONObject(connection.inputStream.use { it.readBytes().decodeToString() })
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
 
     suspend fun uploadPdf(bookId: String, file: File): JSONObject {
         if (!configured) throw UserMessage("Layanan E-Pustaka belum terhubung.")
@@ -127,6 +166,11 @@ private fun apiMessage(status: Int, message: String?, fallback: String): String 
     "Masukkan harga dalam rupiah utuh sesuai rentang yang ditampilkan." -> "Masukkan harga sesuai rentang yang ditampilkan."
     "Harga Plus baru saja berubah. Muat ulang untuk melihat harga terbaru." -> "Harga berubah. Muat ulang untuk melihat harga terbaru."
     "Harga Plus belum tersedia untuk checkout.", "Pembayaran QRIS belum aktif." -> "Pembayaran QRIS belum tersedia."
+    "Konfirmasi pembayaran hanya tersedia untuk admin.", "Bukti pembayaran hanya tersedia untuk admin." ->
+        "Fitur ini hanya tersedia untuk admin."
+    "Foto bukti pembayaran kosong.", "Format foto bukti harus JPEG.", "Ukuran foto bukti maksimal 5 MB.",
+    "Pesanan ini sudah lunas.", "Pesanan ini sudah direfund.", "Bukti pembayaran belum diunggah.",
+    "Bukti pembayaran tidak ditemukan.", "Pesanan tidak ditemukan." -> message
     else -> when (status) {
         401 -> "Silakan masuk kembali."
         403 -> "Anda tidak memiliki akses untuk tindakan ini."

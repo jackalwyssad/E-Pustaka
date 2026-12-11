@@ -250,6 +250,109 @@ test('admin price changes reach new promos and orders while open orders keep the
   assert.equal(replacement.status, 'pending');
 });
 
+test('user can upload payment proof JPEG and admin can view, reject, or confirm it', async t => {
+  const db = new MemoryDb();
+  const savedProofs = new Map();
+  const provider = {
+    name: 'apiqris', mode: 'live', enabled: true, checkout: true, maxPrice: 9_999_001,
+    create: async order => ({ status: 'pending', providerId: order.id, totalAmount: order.amount, qrUrl: 'fixture' }),
+    lookup: async () => null,
+    normalize: invoice => invoice
+  };
+  const payments = paymentService(db, provider, 2000);
+  const { Readable } = await import('node:stream');
+  const app = createLocalApp(createApiHandler({
+    db,
+    createPayments: () => payments,
+    verifyIdToken: async token => ({ uid: token, admin: token === 'admin' }),
+    saveProof: async (key, buf) => { savedProofs.set(key, Buffer.from(buf)); },
+    openProof: async key => savedProofs.has(key) ? () => Readable.from([savedProofs.get(key)]) : null
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const created = await (await fetch(`${base}/plus/order`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer buyer1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expectedPrice: 2000 })
+  })).json();
+
+  // Reject non-JPEG bytes
+  const invalidUpload = await fetch(`${base}/plus/order/${created.id}/proof`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer buyer1', 'Content-Type': 'image/jpeg' },
+    body: Buffer.from('not-a-jpeg')
+  });
+  assert.equal(invalidUpload.status, 400);
+
+  // Reject another user trying to upload proof for buyer1's order
+  const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+  const wrongOwner = await fetch(`${base}/plus/order/${created.id}/proof`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer buyer2', 'Content-Type': 'image/jpeg' },
+    body: fakeJpeg
+  });
+  assert.equal(wrongOwner.status, 404);
+
+  // Valid upload by owner succeeds and does not leak proofKey
+  const uploadRes = await fetch(`${base}/plus/order/${created.id}/proof`, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer buyer1',
+      'Content-Type': 'image/jpeg',
+      'X-Proof-Note': encodeURIComponent('Transfer via GoPay 08:12')
+    },
+    body: fakeJpeg
+  });
+  assert.equal(uploadRes.status, 200);
+  const uploadedBody = await uploadRes.json();
+  assert.ok(uploadedBody.proofUploadedAt > 0);
+  assert.equal(uploadedBody.proofNote, 'Transfer via GoPay 08:12');
+  assert.equal(uploadedBody.proofKey, undefined);
+
+  // Non-admin cannot view proof
+  const forbiddenView = await fetch(`${base}/admin/plus/order/${created.id}/proof`, {
+    headers: { Authorization: 'Bearer buyer1' }
+  });
+  assert.equal(forbiddenView.status, 403);
+
+  // Admin can stream the exact uploaded JPEG bytes
+  const adminView = await fetch(`${base}/admin/plus/order/${created.id}/proof`, {
+    headers: { Authorization: 'Bearer admin' }
+  });
+  assert.equal(adminView.status, 200);
+  assert.match(adminView.headers.get('content-type'), /image\/jpeg/);
+  assert.deepEqual(Buffer.from(await adminView.arrayBuffer()), fakeJpeg);
+
+  // Admin rejects proof with reason
+  const rejectRes = await fetch(`${base}/admin/plus/order/${created.id}/reject-proof`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: 'Nominal tidak terlihat jelas' })
+  });
+  assert.equal(rejectRes.status, 200);
+  assert.equal((await rejectRes.json()).proofRejectedReason, 'Nominal tidak terlihat jelas');
+
+  // Re-upload clears rejection reason, then admin confirms paid
+  const reupload = await fetch(`${base}/plus/order/${created.id}/proof`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer buyer1', 'Content-Type': 'image/jpeg' },
+    body: fakeJpeg
+  });
+  assert.equal(reupload.status, 200);
+  assert.equal((await reupload.json()).proofRejectedReason, undefined);
+
+  const confirm = await fetch(`${base}/admin/plus/order/${created.id}/confirm`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin', 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  assert.equal(confirm.status, 200);
+  assert.equal((await confirm.json()).status, 'paid');
+});
+
 class MemoryDb {
   values = new Map();
 

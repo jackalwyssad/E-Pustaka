@@ -8,7 +8,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { sandboxPayments } from './payments.js';
 import { configuredApiQris } from './apiqris.js';
 import { createApiHandler } from './http-api.js';
-import { cloudPages, cloudPageSaver } from './media.js';
+import { cloudPages, cloudPageSaver, cloudProofReader, cloudProofSaver } from './media.js';
 import { publishBookPdf } from './publish.js';
 import { settleOverdueLoans } from './library.js';
 
@@ -29,6 +29,8 @@ function handler(createPayments, webhookPath) {
   return createApiHandler({
     db, verifyIdToken: token => getAuth(app).verifyIdToken(token),
     openPage: cloudPages(storage),
+    openProof: cloudProofReader(storage),
+    saveProof: cloudProofSaver(storage),
     publishBook: (bookId, pdfBuffer) => publishBookPdf({ db, savePage, bookId, pdfBuffer }),
     createPayments, webhookPath
   });

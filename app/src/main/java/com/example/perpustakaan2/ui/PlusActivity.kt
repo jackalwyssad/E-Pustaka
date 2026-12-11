@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -30,6 +31,8 @@ import com.example.perpustakaan2.R
 import com.example.perpustakaan2.data.repository.EpustakaApi
 import com.example.perpustakaan2.databinding.ActivityPlusBinding
 import com.example.perpustakaan2.databinding.DialogPaymentSuccessBinding
+import com.example.perpustakaan2.databinding.DialogUploadProofBinding
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
@@ -40,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -67,6 +71,22 @@ class PlusActivity : AppCompatActivity() {
     private var lastKnownEndsAt: Long = 0L
     private var celebratedOrderId: String? = null
     private var successDialog: AlertDialog? = null
+
+    // Manual payment proof upload dialog state
+    private var proofDialog: AlertDialog? = null
+    private var proofDialogBinding: DialogUploadProofBinding? = null
+    private var selectedProofUri: Uri? = null
+
+    private val pickProofImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        selectedProofUri = uri
+        val dialogBinding = proofDialogBinding ?: return@registerForActivityResult
+        dialogBinding.tvUploadProofError.visibility = View.GONE
+        dialogBinding.layoutProofPlaceholder.visibility = View.GONE
+        dialogBinding.ivProofPreview.visibility = View.VISIBLE
+        dialogBinding.ivProofPreview.load(uri)
+        dialogBinding.btnPickProofImage.text = "Ganti Foto Bukti Pembayaran"
+    }
 
     private val saveQr = registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
         val meta = selectedQrMeta
@@ -203,6 +223,13 @@ class PlusActivity : AppCompatActivity() {
         successDialog?.dismiss()
         successDialog = null
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        proofDialog?.dismiss()
+        proofDialog = null
+        proofDialogBinding = null
+        super.onDestroy()
     }
 
     private fun refresh(createAtPrice: Long? = null, checkId: String? = null, manualCheck: Boolean = false) {
@@ -553,6 +580,151 @@ class PlusActivity : AppCompatActivity() {
         binding.btnCheckStatus.setOnClickListener {
             refresh(checkId = orderId, manualCheck = true)
         }
+
+        // Proof verification status banner & upload button
+        val proofUploadedAt = order.optLong("proofUploadedAt")
+        val proofRejectedReason = order.optString("proofRejectedReason").trim()
+        when {
+            proofRejectedReason.isNotEmpty() -> {
+                binding.cardProofStatusBanner.visibility = View.VISIBLE
+                binding.cardProofStatusBanner.setCardBackgroundColor(getColor(R.color.error_container))
+                binding.cardProofStatusBanner.strokeColor = getColor(R.color.error)
+                binding.tvProofStatusBanner.setTextColor(getColor(R.color.error))
+                binding.tvProofStatusBanner.text =
+                    "Bukti pembayaran ditolak admin: $proofRejectedReason\nSilakan unggah ulang foto bukti yang sesuai."
+                binding.btnUploadProof.text = "Unggah Ulang Bukti Pembayaran"
+            }
+            proofUploadedAt > 0L -> {
+                binding.cardProofStatusBanner.visibility = View.VISIBLE
+                binding.cardProofStatusBanner.setCardBackgroundColor(getColor(R.color.gold_star_light))
+                binding.cardProofStatusBanner.strokeColor = getColor(R.color.gold_border)
+                binding.tvProofStatusBanner.setTextColor(getColor(R.color.primary_dark))
+                binding.tvProofStatusBanner.text =
+                    "Bukti pembayaran terkirim (${timeWib(proofUploadedAt)}). Menunggu verifikasi admin."
+                binding.btnUploadProof.text = "Ganti Foto Bukti Pembayaran"
+            }
+            else -> {
+                binding.cardProofStatusBanner.visibility = View.GONE
+                binding.btnUploadProof.text = "Sudah bayar tapi belum terupdate? Unggah Bukti"
+            }
+        }
+        binding.btnUploadProof.visibility = View.VISIBLE
+        binding.btnUploadProof.setOnClickListener {
+            showUploadProofDialog(orderId, total, order.optString("proofNote"))
+        }
+    }
+
+    private fun showUploadProofDialog(orderId: String, totalAmount: Long, existingNote: String = "") {
+        if (isFinishing || isDestroyed) return
+        proofDialog?.dismiss()
+        selectedProofUri = null
+
+        val dialogBinding = DialogUploadProofBinding.inflate(layoutInflater)
+        proofDialogBinding = dialogBinding
+        dialogBinding.tvUploadProofAmount.text = "Total tagihan: ${rupiah(totalAmount)}"
+        dialogBinding.tvUploadProofOrderId.text = "Pesanan: $orderId"
+        if (existingNote.isNotBlank()) dialogBinding.etProofNote.setText(existingNote)
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(dialogBinding.root)
+            .setCancelable(true)
+            .create()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.setOnDismissListener {
+            if (proofDialogBinding === dialogBinding) proofDialogBinding = null
+            if (proofDialog === dialog) proofDialog = null
+        }
+
+        dialogBinding.btnCloseUploadProof.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnCancelUploadProof.setOnClickListener { dialog.dismiss() }
+        dialogBinding.cardProofPreview.setOnClickListener { pickProofImage.launch("image/*") }
+        dialogBinding.btnPickProofImage.setOnClickListener { pickProofImage.launch("image/*") }
+
+        dialogBinding.btnSubmitUploadProof.setOnClickListener {
+            val uri = selectedProofUri
+            if (uri == null) {
+                dialogBinding.tvUploadProofError.text = "Pilih foto bukti pembayaran terlebih dahulu."
+                dialogBinding.tvUploadProofError.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
+            val note = dialogBinding.etProofNote.text?.toString()?.trim().orEmpty()
+            dialogBinding.tvUploadProofError.visibility = View.GONE
+            dialogBinding.btnSubmitUploadProof.isEnabled = false
+            dialogBinding.btnPickProofImage.isEnabled = false
+            dialogBinding.btnCancelUploadProof.isEnabled = false
+            dialogBinding.btnSubmitUploadProof.text = "Mengunggah..."
+
+            lifecycleScope.launch {
+                try {
+                    val jpegBytes = withContext(Dispatchers.IO) { compressUriToJpeg(uri) }
+                    api.uploadPaymentProof(orderId, jpegBytes, note)
+                    dialog.dismiss()
+                    Toast.makeText(
+                        this@PlusActivity,
+                        "Bukti pembayaran terkirim! Admin akan segera memverifikasi.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    refresh()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    dialogBinding.tvUploadProofError.text =
+                        Constants.translateError(error, "Gagal mengunggah bukti pembayaran. Coba lagi.")
+                    dialogBinding.tvUploadProofError.visibility = View.VISIBLE
+                    dialogBinding.btnSubmitUploadProof.isEnabled = true
+                    dialogBinding.btnPickProofImage.isEnabled = true
+                    dialogBinding.btnCancelUploadProof.isEnabled = true
+                    dialogBinding.btnSubmitUploadProof.text = "Kirim ke Admin"
+                }
+            }
+        }
+
+        proofDialog = dialog
+        dialog.show()
+    }
+
+    private fun compressUriToJpeg(uri: Uri): ByteArray {
+        val raw = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IllegalStateException("Foto tidak dapat dibaca.")
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Berkas bukan gambar yang valid." }
+
+        val maxSide = 1280
+        var sample = 1
+        while (bounds.outWidth / sample > maxSide * 2 || bounds.outHeight / sample > maxSide * 2) {
+            sample *= 2
+        }
+        val decoded = BitmapFactory.decodeByteArray(
+            raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = sample }
+        ) ?: throw IllegalStateException("Foto tidak dapat diproses.")
+
+        val finalBitmap = try {
+            val longest = maxOf(decoded.width, decoded.height)
+            if (longest > maxSide) {
+                val scale = maxSide.toFloat() / longest.toFloat()
+                Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * scale).toInt().coerceAtLeast(1),
+                    (decoded.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                decoded
+            }
+        } catch (e: Exception) {
+            decoded.recycle()
+            throw e
+        }
+
+        return try {
+            val out = ByteArrayOutputStream()
+            finalBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            out.toByteArray()
+        } finally {
+            if (finalBitmap !== decoded) finalBitmap.recycle()
+            decoded.recycle()
+        }
     }
 
     private fun renderTransactionHistory(history: JSONArray?) {
@@ -570,10 +742,20 @@ class PlusActivity : AppCompatActivity() {
             val createdAt = order.optLong("createdAt")
             val (badgeBg, badgeColor) = statusStyle(statusCode)
 
+            val orderId = order.optString("id")
+            val proofUploadedAt = order.optLong("proofUploadedAt")
+            val proofRejectedReason = order.optString("proofRejectedReason").trim()
+            val canUploadFromHistory = orderId.startsWith("ep-") &&
+                statusCode != "paid" && statusCode != "refunded"
+
+            val wrapper = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+            }
+
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16), dp(14), dp(16), dp(14))
             }
 
             val left = LinearLayout(this).apply {
@@ -603,6 +785,42 @@ class PlusActivity : AppCompatActivity() {
 
             row.addView(left, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(12) })
             row.addView(statusBadge, LinearLayout.LayoutParams(-2, -2))
+            wrapper.addView(row, LinearLayout.LayoutParams(-1, -2))
+
+            if (canUploadFromHistory) {
+                if (proofRejectedReason.isNotEmpty()) {
+                    wrapper.addView(TextView(this).apply {
+                        text = "Bukti ditolak: $proofRejectedReason"
+                        textSize = 11.5f
+                        setTextColor(getColor(R.color.error))
+                        setPadding(0, dp(8), 0, 0)
+                    })
+                } else if (proofUploadedAt > 0L) {
+                    wrapper.addView(TextView(this).apply {
+                        text = "Bukti terkirim (${timeWib(proofUploadedAt)}) · Menunggu verifikasi admin"
+                        textSize = 11.5f
+                        setTextColor(getColor(R.color.primary_dark))
+                        setPadding(0, dp(8), 0, 0)
+                    })
+                }
+                val historyProofBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                    text = when {
+                        proofRejectedReason.isNotEmpty() -> "Unggah Ulang Bukti"
+                        proofUploadedAt > 0L -> "Ganti Bukti Pembayaran"
+                        else -> "Sudah bayar? Kirim Bukti"
+                    }
+                    textSize = 12f
+                    isAllCaps = false
+                    cornerRadius = dp(10)
+                    setTextColor(getColor(R.color.primary))
+                    strokeColor = android.content.res.ColorStateList.valueOf(getColor(R.color.outline))
+                    strokeWidth = dp(1)
+                    setOnClickListener {
+                        showUploadProofDialog(orderId, total, order.optString("proofNote"))
+                    }
+                }
+                wrapper.addView(historyProofBtn, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8) })
+            }
 
             val card = MaterialCardView(this).apply {
                 radius = dp(16).toFloat()
@@ -610,7 +828,7 @@ class PlusActivity : AppCompatActivity() {
                 strokeWidth = dp(1)
                 strokeColor = getColor(R.color.outline)
                 setCardBackgroundColor(getColor(R.color.surface))
-                addView(row, LinearLayout.LayoutParams(-1, -2))
+                addView(wrapper, LinearLayout.LayoutParams(-1, -2))
             }
             val lp = LinearLayout.LayoutParams(-1, -2).apply {
                 if (i > 0) topMargin = dp(10)

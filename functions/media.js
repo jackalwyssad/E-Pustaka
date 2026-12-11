@@ -1,12 +1,13 @@
 import { createHash, createHmac } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, readFile, realpath, stat } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 const PAGE_READ_KEY = /^books\/[\w-]{1,120}\/[\w-]{1,100}\/[1-9][0-9]{0,5}\.jpg$/;
 const PAGE_WRITE_KEY = /^books\/[\w-]{1,120}\/[\w-]{1,100}\/(?:original\.pdf|[1-9][0-9]{0,5}\.jpg)$/;
+const PROOF_KEY = /^proofs\/ep-[\da-f-]{36}\/[\w-]{1,100}\.jpg$/;
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
 export function localMediaDirectory() {
@@ -227,6 +228,118 @@ export function s3PageSaver(config, request = fetch) {
       const detail = (await response.text().catch(() => '')).slice(0, 200);
       throw Object.assign(
         new Error(`Gagal menyimpan media ke penyimpanan privat (${response.status}): ${detail}`.trim()),
+        { status: 503 }
+      );
+    }
+  };
+}
+
+export function localProofReader(directory) {
+  const root = resolve(directory);
+  return async key => {
+    if (!PROOF_KEY.test(key || '')) return null;
+    try {
+      const base = await realpath(root);
+      const file = await realpath(resolve(base, key));
+      const child = relative(base, file);
+      if (!child || child === '..' || child.startsWith('..' + sep) || isAbsolute(child)) return null;
+      if (!(await stat(file)).isFile()) return null;
+      return () => createReadStream(file);
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+      throw error;
+    }
+  };
+}
+
+export function localProofSaver(directory) {
+  const root = resolve(directory);
+  return async (key, buffer) => {
+    if (!PROOF_KEY.test(key || '')) {
+      throw Object.assign(new Error('Lokasi bukti pembayaran tidak valid.'), { status: 400 });
+    }
+    const target = resolve(root, key);
+    const rel = relative(root, target);
+    if (!rel || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) {
+      throw Object.assign(new Error('Lokasi bukti pembayaran tidak valid.'), { status: 400 });
+    }
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, buffer);
+  };
+}
+
+export function cloudProofReader(storage) {
+  return async key => {
+    if (!PROOF_KEY.test(key || '')) return null;
+    const bucket = process.env.PRIVATE_BOOK_BUCKET;
+    if (!bucket) throw Object.assign(new Error('Penyimpanan bukti belum terhubung.'), { status: 503 });
+    const file = storage.bucket(bucket).file(key);
+    const [exists] = await file.exists();
+    return exists ? () => file.createReadStream() : null;
+  };
+}
+
+export function cloudProofSaver(storage) {
+  return async (key, buffer) => {
+    if (!PROOF_KEY.test(key || '')) {
+      throw Object.assign(new Error('Lokasi bukti pembayaran tidak valid.'), { status: 400 });
+    }
+    const bucket = process.env.PRIVATE_BOOK_BUCKET;
+    if (!bucket) throw Object.assign(new Error('Penyimpanan bukti belum terhubung.'), { status: 503 });
+    await storage.bucket(bucket).file(key).save(buffer, {
+      contentType: 'image/jpeg',
+      metadata: { cacheControl: 'private, no-store' }
+    });
+  };
+}
+
+export function s3ProofReader(config, request = fetch) {
+  return async key => {
+    if (!PROOF_KEY.test(key || '')) return null;
+    const { url, headers } = signS3Request({ ...config, method: 'GET', key });
+    const response = await request(url, {
+      method: 'GET',
+      headers,
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000)
+    });
+    if (response.status === 404) {
+      await response.body?.cancel?.().catch(() => {});
+      return null;
+    }
+    if (!response.ok) {
+      await response.body?.cancel?.().catch(() => {});
+      throw Object.assign(new Error(`Gagal memuat bukti pembayaran (${response.status}).`), { status: 503 });
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return () => Readable.from([bytes]);
+  };
+}
+
+export function s3ProofSaver(config, request = fetch) {
+  return async (key, buffer) => {
+    if (!PROOF_KEY.test(key || '')) {
+      throw Object.assign(new Error('Lokasi bukti pembayaran tidak valid.'), { status: 400 });
+    }
+    const { url, headers } = signS3Request({
+      ...config,
+      method: 'PUT',
+      key,
+      body: buffer,
+      contentType: 'image/jpeg',
+      cacheControl: 'private, no-store'
+    });
+    const response = await request(url, {
+      method: 'PUT',
+      headers,
+      body: buffer,
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000)
+    });
+    if (!response.ok) {
+      const detail = (await response.text().catch(() => '')).slice(0, 200);
+      throw Object.assign(
+        new Error(`Gagal menyimpan bukti pembayaran (${response.status}): ${detail}`.trim()),
         { status: 503 }
       );
     }

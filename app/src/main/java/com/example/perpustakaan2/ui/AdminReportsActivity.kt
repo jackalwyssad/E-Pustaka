@@ -25,9 +25,12 @@ import com.example.perpustakaan2.data.repository.EpustakaApi
 import com.example.perpustakaan2.data.repository.localLibraryReport
 import com.example.perpustakaan2.databinding.ActivityAdminReportsBinding
 import com.example.perpustakaan2.databinding.DialogExportExcelBinding
+import com.example.perpustakaan2.databinding.DialogVerifyProofBinding
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -403,8 +406,14 @@ class AdminReportsActivity : AppCompatActivity() {
 
         index = index.coerceIn(0, pages - 1)
         val isPlusTab = tab == ReportType.PLUS.ordinal
+        val orderMetaMap = report.optJSONObject("orderMeta")
         rows.drop(index * size).take(size).forEachIndexed { rowPosition, row ->
-            val card = if (isPlusTab) buildPlusRowCard(columns, row) else buildLibraryRowCard(columns, row)
+            val card = if (isPlusTab) {
+                val orderId = row.getOrNull(0).orEmpty()
+                buildPlusRowCard(columns, row, orderMetaMap?.optJSONObject(orderId))
+            } else {
+                buildLibraryRowCard(columns, row)
+            }
             val lp = LinearLayout.LayoutParams(-1, -2).apply {
                 if (rowPosition > 0) topMargin = dp(10)
             }
@@ -480,7 +489,7 @@ class AdminReportsActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildPlusRowCard(columns: List<String>, row: List<String>): MaterialCardView {
+    private fun buildPlusRowCard(columns: List<String>, row: List<String>, meta: JSONObject?): MaterialCardView {
         val orderId = row.getOrNull(0).orEmpty().ifBlank { "-" }
         val statusText = row.getOrNull(5).orEmpty().ifBlank { "Menunggu" }
         val baseAmount = row.getOrNull(3)?.toLongOrNull()
@@ -572,18 +581,84 @@ class AdminReportsActivity : AppCompatActivity() {
             container.addView(metaLine, LinearLayout.LayoutParams(-1, -2))
         }
 
+        val hasProof = meta?.optBoolean("hasProof") == true
+        val proofUploadedAt = meta?.optLong("proofUploadedAt") ?: 0L
+        val proofNote = meta?.optString("proofNote").orEmpty().trim()
+        val proofRejectedReason = meta?.optString("proofRejectedReason").orEmpty().trim()
+        val accountId = row.getOrNull(1).orEmpty().ifBlank { "-" }
+        val displayAmount = totalQris ?: baseAmount ?: 0L
+
         val canConfirmManually = EpustakaApi.protectedBuild &&
             orderId.startsWith("ep-") &&
             !statusText.equals("Lunas", ignoreCase = true) &&
             !statusText.contains("Refund", ignoreCase = true) &&
             !statusText.contains("dikembalikan", ignoreCase = true)
 
-        if (canConfirmManually) {
-            val accountId = row.getOrNull(1).orEmpty().ifBlank { "-" }
-            val displayAmount = totalQris ?: baseAmount ?: 0L
+        if (hasProof && canConfirmManually) {
+            val isRejected = proofRejectedReason.isNotEmpty()
+            val banner = TextView(this).apply {
+                text = if (isRejected) {
+                    "Bukti sebelumnya ditolak: $proofRejectedReason"
+                } else {
+                    buildString {
+                        append("User mengunggah bukti pembayaran")
+                        if (proofUploadedAt > 0L) append(" (${timeWib(proofUploadedAt)})")
+                        append(" · Perlu diperiksa")
+                        if (proofNote.isNotEmpty()) append("\nCatatan: \"$proofNote\"")
+                    }
+                }
+                textSize = 11.5f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(getColor(if (isRejected) R.color.error else R.color.primary_dark))
+                setBackgroundResource(if (isRejected) R.drawable.bg_badge_error else R.drawable.bg_badge_gold)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            container.addView(banner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+            val reviewBtn = MaterialButton(this).apply {
+                text = "Lihat Bukti & Konfirmasi"
+                textSize = 13f
+                isAllCaps = false
+                cornerRadius = dp(12)
+                setBackgroundColor(getColor(R.color.primary))
+                setTextColor(getColor(R.color.white))
+                setOnClickListener {
+                    showVerifyProofDialog(
+                        orderId = orderId,
+                        accountId = accountId,
+                        amount = displayAmount,
+                        proofUploadedAt = proofUploadedAt,
+                        proofNote = proofNote,
+                        allowAction = true
+                    )
+                }
+            }
+            container.addView(reviewBtn, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        } else if (hasProof && EpustakaApi.protectedBuild && orderId.startsWith("ep-")) {
+            val viewBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = "Lihat Bukti Pembayaran"
+                textSize = 12f
+                isAllCaps = false
+                cornerRadius = dp(12)
+                setTextColor(getColor(R.color.primary))
+                strokeColor = android.content.res.ColorStateList.valueOf(getColor(R.color.outline))
+                strokeWidth = dp(1)
+                setOnClickListener {
+                    showVerifyProofDialog(
+                        orderId = orderId,
+                        accountId = accountId,
+                        amount = displayAmount,
+                        proofUploadedAt = proofUploadedAt,
+                        proofNote = proofNote,
+                        allowAction = false
+                    )
+                }
+            }
+            container.addView(viewBtn, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(10) })
+        } else if (canConfirmManually) {
             val confirmBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                text = "Konfirmasi Lunas Manual"
-                textSize = 12.5f
+                text = "Konfirmasi Lunas Manual (Tanpa Bukti)"
+                textSize = 12f
                 isAllCaps = false
                 cornerRadius = dp(12)
                 setTextColor(getColor(R.color.success))
@@ -599,11 +674,143 @@ class AdminReportsActivity : AppCompatActivity() {
         return MaterialCardView(this).apply {
             radius = dp(16).toFloat()
             cardElevation = 0f
-            strokeWidth = dp(1)
-            strokeColor = getColor(R.color.outline)
+            strokeWidth = dp(if (hasProof && canConfirmManually) 1 else 1)
+            strokeColor = getColor(if (hasProof && canConfirmManually) R.color.gold_border else R.color.outline)
             setCardBackgroundColor(getColor(R.color.surface))
             addView(container, LinearLayout.LayoutParams(-1, -2))
         }
+    }
+
+    private fun showVerifyProofDialog(
+        orderId: String,
+        accountId: String,
+        amount: Long,
+        proofUploadedAt: Long,
+        proofNote: String,
+        allowAction: Boolean
+    ) {
+        val dialogBinding = DialogVerifyProofBinding.inflate(layoutInflater)
+        dialogBinding.tvVerifyAmount.text = if (amount > 0L) rupiah(amount) else "-"
+        dialogBinding.tvVerifyMeta.text = buildString {
+            append("Pesanan: $orderId\n")
+            append("Akun: $accountId")
+            if (proofUploadedAt > 0L) append("\nDiunggah: ${timeWib(proofUploadedAt)}")
+        }
+        if (proofNote.isNotEmpty()) {
+            dialogBinding.tvVerifyUserNote.visibility = View.VISIBLE
+            dialogBinding.tvVerifyUserNote.text = "Catatan pengguna: \"$proofNote\""
+        } else {
+            dialogBinding.tvVerifyUserNote.visibility = View.GONE
+        }
+        dialogBinding.layoutVerifyActions.visibility = if (allowAction) View.VISIBLE else View.GONE
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(dialogBinding.root)
+            .create()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialogBinding.btnCloseVerifyProof.setOnClickListener { dialog.dismiss() }
+
+        dialogBinding.btnApproveProof.setOnClickListener {
+            dialogBinding.btnApproveProof.isEnabled = false
+            dialogBinding.btnRejectProof.isEnabled = false
+            dialogBinding.btnApproveProof.text = "Memproses..."
+            lifecycleScope.launch {
+                try {
+                    api.post("/admin/plus/order/$orderId/confirm", JSONObject())
+                    dialog.dismiss()
+                    toast("Pembayaran dikonfirmasi lunas & E-Pustaka Plus aktif.")
+                    load()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    dialogBinding.btnApproveProof.isEnabled = true
+                    dialogBinding.btnRejectProof.isEnabled = true
+                    dialogBinding.btnApproveProof.text = "Konfirmasi Lunas"
+                    toast(Constants.translateError(error, "Gagal mengonfirmasi pembayaran."))
+                }
+            }
+        }
+
+        dialogBinding.btnRejectProof.setOnClickListener {
+            showRejectProofReasonDialog(orderId) {
+                dialog.dismiss()
+                load()
+            }
+        }
+
+        dialog.show()
+
+        // Load authenticated payment proof photo from backend
+        lifecycleScope.launch {
+            try {
+                val bitmap = api.paymentProofImage(orderId)
+                if (!dialog.isShowing) return@launch
+                dialogBinding.layoutVerifyLoading.visibility = View.GONE
+                dialogBinding.ivVerifyProofPhoto.visibility = View.VISIBLE
+                dialogBinding.ivVerifyProofPhoto.setImageBitmap(bitmap)
+                dialogBinding.tvVerifyZoomHint.visibility = View.VISIBLE
+                dialogBinding.ivVerifyProofPhoto.setOnClickListener {
+                    showFullScreenProofImage(bitmap)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (!dialog.isShowing) return@launch
+                dialogBinding.pbVerifyProof.visibility = View.GONE
+                dialogBinding.tvVerifyProofStatus.text =
+                    Constants.translateError(error, "Foto bukti pembayaran gagal dimuat.")
+            }
+        }
+    }
+
+    private fun showFullScreenProofImage(bitmap: android.graphics.Bitmap) {
+        val imageView = android.widget.ImageView(this).apply {
+            setImageBitmap(bitmap)
+            adjustViewBounds = true
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.BLACK)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        MaterialAlertDialogBuilder(this)
+            .setView(imageView)
+            .setPositiveButton("Tutup", null)
+            .show()
+    }
+
+    private fun showRejectProofReasonDialog(orderId: String, onRejected: () -> Unit) {
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+        }
+        val inputLayout = TextInputLayout(this).apply {
+            hint = "Alasan penolakan (mis. nominal tidak sesuai / buram)"
+        }
+        val editText = TextInputEditText(this).apply {
+            maxLines = 3
+            setTextColor(getColor(R.color.text_primary))
+        }
+        inputLayout.addView(editText)
+        wrapper.addView(inputLayout)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Tolak Bukti Pembayaran")
+            .setView(wrapper)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Tolak Bukti") { _, _ ->
+                val reason = editText.text?.toString()?.trim().orEmpty()
+                lifecycleScope.launch {
+                    try {
+                        api.post("/admin/plus/order/$orderId/reject-proof", JSONObject().put("reason", reason))
+                        toast("Bukti ditolak. Pengguna dapat mengunggah ulang bukti yang sesuai.")
+                        onRejected()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        toast(Constants.translateError(error, "Gagal menolak bukti pembayaran."))
+                    }
+                }
+            }
+            .show()
     }
 
     private fun showManualConfirmDialog(orderId: String, accountId: String, amount: Long) {

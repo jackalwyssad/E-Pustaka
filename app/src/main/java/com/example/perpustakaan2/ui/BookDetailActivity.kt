@@ -51,6 +51,8 @@ class BookDetailActivity : AppCompatActivity() {
     private var activeLoan: Loan? = null
     private var activeQueue: QueueEntry? = null
     private var isFavorite: Boolean = false
+    private var hasBorrowedBook: Boolean = false
+    private var hasReadWithPlus: Boolean = false
     private var canWriteReview: Boolean = false
     private var isAutoReturningKilat: Boolean = false
     private var bookDeletedListener: ListenerRegistration? = null
@@ -336,7 +338,7 @@ class BookDetailActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             if (!canWriteReview) {
-                Toast.makeText(this, "Anda hanya dapat memberi ulasan setelah meminjam buku atau menggunakan Sesi Kilat.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Anda hanya dapat memberi ulasan setelah meminjam buku, menggunakan Sesi Kilat, atau membaca dengan E-Pustaka Plus.", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             showReviewDialog(null)
@@ -404,11 +406,10 @@ class BookDetailActivity : AppCompatActivity() {
 
             lifecycleScope.launch {
                 loanRepository.getLoanHistoryFlow(currentUid).collectLatest { allLoans ->
-                    canWriteReview = allLoans.any {
+                    hasBorrowedBook = allLoans.any {
                         it.bookId == bookId && (it.tipe == Constants.TIPE_PINJAM || it.tipe == Constants.TIPE_KILAT)
                     }
-                    binding.btnAddReview.visibility = if (canWriteReview) View.VISIBLE else View.GONE
-                    binding.tvReviewEligibilityNotice.visibility = if (canWriteReview) View.GONE else View.VISIBLE
+                    updateReviewEligibility()
                 }
             }
 
@@ -678,14 +679,22 @@ class BookDetailActivity : AppCompatActivity() {
             .show()
     }
 
-    // Segarkan data buku dan cek status aktif E-Pustaka Plus untuk menampilkan tombol Baca Plus.
+    // Perbarui tombol ulasan: terbuka bila pengguna pernah meminjam, pakai Sesi Kilat, atau membaca lewat E-Pustaka Plus.
+    private fun updateReviewEligibility() {
+        canWriteReview = hasBorrowedBook || hasReadWithPlus
+        binding.btnAddReview.visibility = if (canWriteReview) View.VISIBLE else View.GONE
+        binding.tvReviewEligibilityNotice.visibility = if (canWriteReview) View.GONE else View.VISIBLE
+    }
+
+    // Segarkan data buku, status aktif E-Pustaka Plus, dan cek riwayat baca Plus untuk syarat ulasan.
     override fun onResume() {
         super.onResume()
         refreshBook()
         if (com.example.perpustakaan2.data.repository.EpustakaApi.configured && authRepository.currentUser != null) {
+            val api = com.example.perpustakaan2.data.repository.EpustakaApi()
             lifecycleScope.launch {
                 try {
-                    val plus = com.example.perpustakaan2.data.repository.EpustakaApi().get("/plus")
+                    val plus = api.get("/plus")
                     binding.btnPlusRead.visibility = if (plus.optLong("endsAt") > plus.optLong("serverNow")) {
                         View.VISIBLE
                     } else View.GONE
@@ -693,6 +702,26 @@ class BookDetailActivity : AppCompatActivity() {
                     throw error
                 } catch (_: Exception) {
                     binding.btnPlusRead.visibility = View.GONE
+                }
+                try {
+                    val history = api.get("/reader/history").optJSONArray("books")
+                    var readViaPlus = false
+                    if (history != null) {
+                        for (i in 0 until history.length()) {
+                            if (history.optJSONObject(i)?.optString("id") == bookId) {
+                                readViaPlus = true
+                                break
+                            }
+                        }
+                    }
+                    if (readViaPlus) {
+                        hasReadWithPlus = true
+                        updateReviewEligibility()
+                    }
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // Abaikan sementara jika gagal mengambil riwayat baca Plus.
                 }
             }
         }

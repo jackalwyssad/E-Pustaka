@@ -224,7 +224,9 @@ class PlusActivity : AppCompatActivity() {
         binding.btnRetryPlus.setOnClickListener { refresh() }
         binding.swipePlus.setColorSchemeColors(getColor(R.color.primary))
         binding.swipePlus.setOnRefreshListener { refresh() }
-        binding.cardPlusReadingHistory.setOnClickListener { showReadingHistory(isPlusActive) }
+        binding.cardPlusReadingHistory.setOnClickListener {
+            startActivity(ReadingHistoryActivity.open(this, ReadingHistoryActivity.TAB_PLUS))
+        }
     }
 
     override fun onStart() {
@@ -893,40 +895,6 @@ class PlusActivity : AppCompatActivity() {
                 if (i > 0) topMargin = dp(10)
             }
             binding.layoutTransactionHistory.addView(card, lp)
-        }
-    }
-
-    // Ambil daftar buku yang pernah dibaca di mode Plus lalu tampilkan dialog untuk melanjutkan membaca.
-    private fun showReadingHistory(active: Boolean) = lifecycleScope.launch {
-        try {
-            val records = api.get("/reader/history").getJSONArray("books")
-            val titles = Array(records.length()) { i ->
-                val book = records.getJSONObject(i)
-                "${book.getString("title")} · Halaman ${book.getInt("page")}"
-            }
-            val dialog = MaterialAlertDialogBuilder(this@PlusActivity)
-                .setTitle("Riwayat baca Plus")
-                .setNegativeButton("Tutup", null)
-            if (titles.isEmpty()) {
-                dialog.setMessage("Belum ada riwayat baca.")
-            } else {
-                dialog.setItems(titles) { _, i ->
-                    val book = records.getJSONObject(i)
-                    startActivity(
-                        SecureReaderActivity.open(
-                            this@PlusActivity,
-                            book.getString("id"),
-                            if (active) "plus" else "preview",
-                            book.getInt("page")
-                        )
-                    )
-                }
-            }
-            dialog.show()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            Toast.makeText(this@PlusActivity, Constants.translateError(error, "Riwayat baca belum bisa dimuat. Coba lagi."), Toast.LENGTH_SHORT).show()
         }
     }
 

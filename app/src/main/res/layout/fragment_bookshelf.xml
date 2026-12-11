@@ -37,7 +37,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="20dp"
                 android:layout_marginTop="3dp"
-                android:text="Buku yang sedang Anda pinjam dan antrian aktif"
+                android:text="Pinjaman aktif, antrean, dan riwayat baca E-Pustaka Plus"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
@@ -64,6 +64,11 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Antrian Saya" />
+
+                <com.google.android.material.tabs.TabItem
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Baca Plus" />
             </com.google.android.material.tabs.TabLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
@@ -98,6 +103,17 @@
             android:paddingVertical="14dp"
             android:visibility="gone"
             tools:listitem="@layout/item_queue" />
+
+        <!-- Plus Reading History RecyclerView -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvPlusHistory"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="14dp"
+            android:visibility="gone"
+            tools:listitem="@layout/item_loan" />
 
         <!-- Empty State -->
         <LinearLayout

@@ -269,7 +269,7 @@ class BookRepository(
         }
     }
 
-    // Tambah ulasan hanya jika pengguna pernah meminjam buku atau memakai Baca Kilat.
+    // Tambah ulasan hanya jika pengguna pernah meminjam buku, memakai Baca Kilat, atau membaca dengan E-Pustaka Plus.
     suspend fun addReview(review: Review): Result<Unit> {
         return try {
             val loanDocs = firestore.collection(Constants.COLLECTION_LOANS)
@@ -283,8 +283,30 @@ class BookRepository(
                 tipe == Constants.TIPE_PINJAM || tipe == Constants.TIPE_KILAT
             }
 
-            if (!hasBorrowed) {
-                return Result.failure(UserMessage("Pinjam buku atau gunakan Baca Kilat sebelum memberi ulasan."))
+            val hasReadWithPlus = if (!hasBorrowed && EpustakaApi.configured) {
+                try {
+                    val books = EpustakaApi().get("/reader/history").optJSONArray("books")
+                    var found = false
+                    if (books != null) {
+                        for (i in 0 until books.length()) {
+                            if (books.optJSONObject(i)?.optString("id") == review.bookId) {
+                                found = true
+                                break
+                            }
+                        }
+                    }
+                    found
+                } catch (_: Exception) {
+                    false
+                }
+            } else {
+                false
+            }
+
+            if (!hasBorrowed && !hasReadWithPlus) {
+                return Result.failure(
+                    UserMessage("Pinjam buku, gunakan Sesi Kilat, atau baca dengan E-Pustaka Plus sebelum memberi ulasan.")
+                )
             }
 
             val reviewRef = reviewsCollection.document()

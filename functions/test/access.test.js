@@ -64,3 +64,107 @@ test('webhook with a mismatched signature never reads or creates a payment', asy
     else process.env.ENABLE_QRIS_SANDBOX = previous;
   }
 });
+
+test('Plus page fetch records history metadata immediately and caches page bytes without bypassing expiry', async () => {
+  const { PassThrough, Readable } = await import('node:stream');
+  const progressDocs = new Map();
+  const events = new Map();
+  let endsAt = Date.now() + 60_000;
+  let openCalls = 0;
+
+  const db = {
+    collection: name => ({
+      doc: id => {
+        if (name === 'books') {
+          return { get: async () => document({ judul: 'Laskar Pelangi', urlSampul: 'https://img/cover.jpg', penulis: 'Andrea Hirata', jumlahHalaman: 120 }) };
+        }
+        if (name === 'bookMedia') {
+          return { get: async () => document({ version: 'v-cache-test', totalPages: 120 }) };
+        }
+        if (name === 'memberships') {
+          return { get: async () => document({ endsAt }) };
+        }
+        if (name === 'readingEvents') {
+          return {
+            create: async data => {
+              if (events.has(id)) throw Object.assign(new Error('exists'), { code: 6 });
+              events.set(id, data);
+            }
+          };
+        }
+        if (name === 'readingProgress') {
+          return {
+            collection: () => ({
+              doc: bookId => ({
+                get: async () => document(progressDocs.get(`${id}/${bookId}`)),
+                set: async (data, _opts) => {
+                  const prev = progressDocs.get(`${id}/${bookId}`) || {};
+                  progressDocs.set(`${id}/${bookId}`, { ...prev, ...data });
+                }
+              }),
+              orderBy: () => ({
+                limit: () => ({
+                  get: async () => ({
+                    docs: [...progressDocs.entries()]
+                      .filter(([k]) => k.startsWith(`${id}/`))
+                      .map(([k, v]) => ({ id: k.split('/')[1], get: field => v[field] }))
+                  })
+                })
+              })
+            })
+          };
+        }
+        return { get: async () => document(null) };
+      }
+    })
+  };
+
+  const sampleJpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x11, 0x22, 0xff, 0xd9]);
+  const openPage = async () => {
+    openCalls++;
+    return () => Readable.from([sampleJpg]);
+  };
+
+  function streamResponse() {
+    const out = new PassThrough();
+    const chunks = [];
+    out.on('data', c => chunks.push(c));
+    out.code = 200;
+    out.contentType = '';
+    out.status = code => { out.code = code; return out; };
+    out.sendStatus = code => out.status(code);
+    out.type = t => { out.contentType = t; return out; };
+    out.json = payload => { out.payload = payload; return out; };
+    out.bytes = () => Buffer.concat(chunks);
+    return out;
+  }
+
+  const first = streamResponse();
+  await readerRequest(db, openPage, { method: 'GET', query: { access: 'plus' } }, first, '/reader/book-plus-1/page/1', { uid: 'u-plus' });
+  assert.equal(first.code, 200);
+  assert.deepEqual(first.bytes(), sampleJpg);
+  assert.equal(openCalls, 1);
+
+  // Second request for the same page hits the server buffer cache without calling openPage again
+  const second = streamResponse();
+  await readerRequest(db, openPage, { method: 'GET', query: { access: 'plus' } }, second, '/reader/book-plus-1/page/1', { uid: 'u-plus' });
+  assert.equal(second.code, 200);
+  assert.deepEqual(second.bytes(), sampleJpg);
+  assert.equal(openCalls, 1);
+
+  // History immediately contains the Plus-read book with enriched cover, author, and totalPages
+  const hist = response();
+  await readerRequest(db, openPage, { method: 'GET', query: {} }, hist, '/reader/history', { uid: 'u-plus' });
+  assert.equal(hist.payload.books.length, 1);
+  assert.equal(hist.payload.books[0].id, 'book-plus-1');
+  assert.equal(hist.payload.books[0].coverUrl, 'https://img/cover.jpg');
+  assert.equal(hist.payload.books[0].author, 'Andrea Hirata');
+  assert.equal(hist.payload.books[0].totalPages, 120);
+  assert.equal(hist.payload.books[0].page, 1);
+
+  // Expired membership still gets 403 even when the page is cached
+  endsAt = Date.now() - 1;
+  const expired = streamResponse();
+  await readerRequest(db, openPage, { method: 'GET', query: { access: 'plus' } }, expired, '/reader/book-plus-1/page/1', { uid: 'u-plus' });
+  assert.equal(expired.code, 403);
+});

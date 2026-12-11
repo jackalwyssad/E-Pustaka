@@ -11,17 +11,24 @@ import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.perpustakaan2.adapter.HistoryEntry
 import com.example.perpustakaan2.adapter.LoanAdapter
+import com.example.perpustakaan2.adapter.PlusReadingEntry
 import com.example.perpustakaan2.adapter.QueueAdapter
+import com.example.perpustakaan2.adapter.ReadingHistoryAdapter
 import com.example.perpustakaan2.data.model.Loan
 import com.example.perpustakaan2.data.model.QueueEntry
 import com.example.perpustakaan2.data.repository.AuthRepository
 import com.example.perpustakaan2.data.repository.BookRepository
+import com.example.perpustakaan2.data.repository.EpustakaApi
 import com.example.perpustakaan2.data.repository.LoanRepository
 import com.example.perpustakaan2.data.repository.QueueRepository
 import com.example.perpustakaan2.databinding.FragmentBookshelfBinding
+import com.example.perpustakaan2.ui.BookDetailActivity
 import com.example.perpustakaan2.ui.PdfReaderActivity
+import com.example.perpustakaan2.ui.SecureReaderActivity
 import com.google.android.material.tabs.TabLayout
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -37,12 +44,16 @@ class BookshelfFragment : Fragment() {
     private val bookRepository = BookRepository()
     private val loanRepository = LoanRepository()
     private val queueRepository = QueueRepository()
+    private val api = EpustakaApi()
 
     private lateinit var loanAdapter: LoanAdapter
     private lateinit var queueAdapter: QueueAdapter
+    private lateinit var plusHistoryAdapter: ReadingHistoryAdapter
 
     private var currentLoans: List<Loan> = emptyList()
     private var currentQueues: List<QueueEntry> = emptyList()
+    private var currentPlusHistory: List<PlusReadingEntry> = emptyList()
+    private var isPlusActive: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -99,6 +110,35 @@ class BookshelfFragment : Fragment() {
             layoutManager = LinearLayoutManager(context)
             adapter = queueAdapter
         }
+
+        plusHistoryAdapter = ReadingHistoryAdapter(
+            onReadPlusClick = { entry ->
+                val accessMode = if (isPlusActive) "plus" else "preview"
+                if (!isPlusActive) {
+                    Toast.makeText(
+                        requireContext(),
+                        "Masa aktif E-Pustaka Plus berakhir. Membuka mode cuplikan.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                startActivity(SecureReaderActivity.open(requireContext(), entry.bookId, accessMode, entry.page))
+            },
+            onOpenBookDetailClick = { bookId ->
+                startActivity(
+                    Intent(requireContext(), BookDetailActivity::class.java)
+                        .putExtra(BookDetailActivity.EXTRA_BOOK_ID, bookId)
+                )
+            }
+        )
+        binding.rvPlusHistory.apply {
+            layoutManager = LinearLayoutManager(context)
+            adapter = plusHistoryAdapter
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        loadPlusHistory()
     }
 
     // Ganti tampilan list dan pesan kosong saat pengguna berpindah antara tab Pinjaman dan Antrean.
@@ -137,22 +177,78 @@ class BookshelfFragment : Fragment() {
         }
     }
 
+    // Muat daftar buku yang pernah dibaca dengan E-Pustaka Plus beserta status aktif keanggotaan.
+    private fun loadPlusHistory() {
+        if (!EpustakaApi.configured || authRepository.currentUser == null || _binding == null) return
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                try {
+                    val plusState = api.get("/plus")
+                    isPlusActive = plusState.optLong("endsAt") > plusState.optLong("serverNow")
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // Tetap lanjut muat riwayat baca Plus.
+                }
+                val records = api.get("/reader/history").optJSONArray("books")
+                val parsed = mutableListOf<PlusReadingEntry>()
+                if (records != null) {
+                    for (i in 0 until records.length()) {
+                        val obj = records.optJSONObject(i) ?: continue
+                        val id = obj.optString("id")
+                        if (id.isBlank()) continue
+                        parsed.add(
+                            PlusReadingEntry(
+                                bookId = id,
+                                title = obj.optString("title", "Buku"),
+                                coverUrl = obj.optString("coverUrl"),
+                                author = obj.optString("author"),
+                                page = obj.optInt("page", 1).coerceAtLeast(1),
+                                totalPages = obj.optInt("totalPages", 0).coerceAtLeast(0),
+                                updatedAt = obj.optLong("updatedAt", 0L)
+                            )
+                        )
+                    }
+                }
+                currentPlusHistory = parsed
+                plusHistoryAdapter.submitList(parsed.map { HistoryEntry.PlusEntry(it) })
+                updateViewVisibility()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Abaikan jika gagal memuat sementara.
+            }
+        }
+    }
+
     // Atur visibilitas RecyclerView dan state kosong mengikuti tab yang sedang dipilih.
     private fun updateViewVisibility() {
-        val isLoansTab = binding.tabLayoutBookshelf.selectedTabPosition == 0
-
-        if (isLoansTab) {
-            binding.rvActiveLoans.visibility = if (currentLoans.isNotEmpty()) View.VISIBLE else View.GONE
-            binding.rvQueues.visibility = View.GONE
-            binding.layoutEmptyBookshelf.visibility = if (currentLoans.isEmpty()) View.VISIBLE else View.GONE
-            binding.tvEmptyTitle.text = "Belum Ada Buku Dipinjam"
-            binding.tvEmptySubtitle.text = "Jelajahi beranda untuk meminjam buku atau membaca sesi kilat"
-        } else {
-            binding.rvActiveLoans.visibility = View.GONE
-            binding.rvQueues.visibility = if (currentQueues.isNotEmpty()) View.VISIBLE else View.GONE
-            binding.layoutEmptyBookshelf.visibility = if (currentQueues.isEmpty()) View.VISIBLE else View.GONE
-            binding.tvEmptyTitle.text = "Belum Ada Antrian Buku"
-            binding.tvEmptySubtitle.text = "Saat buku favorit Anda habis stok, Anda dapat bergabung dalam antrian"
+        if (_binding == null) return
+        when (binding.tabLayoutBookshelf.selectedTabPosition) {
+            0 -> {
+                binding.rvActiveLoans.visibility = if (currentLoans.isNotEmpty()) View.VISIBLE else View.GONE
+                binding.rvQueues.visibility = View.GONE
+                binding.rvPlusHistory.visibility = View.GONE
+                binding.layoutEmptyBookshelf.visibility = if (currentLoans.isEmpty()) View.VISIBLE else View.GONE
+                binding.tvEmptyTitle.text = "Belum Ada Buku Dipinjam"
+                binding.tvEmptySubtitle.text = "Jelajahi beranda untuk meminjam buku atau membaca sesi kilat"
+            }
+            1 -> {
+                binding.rvActiveLoans.visibility = View.GONE
+                binding.rvQueues.visibility = if (currentQueues.isNotEmpty()) View.VISIBLE else View.GONE
+                binding.rvPlusHistory.visibility = View.GONE
+                binding.layoutEmptyBookshelf.visibility = if (currentQueues.isEmpty()) View.VISIBLE else View.GONE
+                binding.tvEmptyTitle.text = "Belum Ada Antrian Buku"
+                binding.tvEmptySubtitle.text = "Saat buku favorit Anda habis stok, Anda dapat bergabung dalam antrian"
+            }
+            else -> {
+                binding.rvActiveLoans.visibility = View.GONE
+                binding.rvQueues.visibility = View.GONE
+                binding.rvPlusHistory.visibility = if (currentPlusHistory.isNotEmpty()) View.VISIBLE else View.GONE
+                binding.layoutEmptyBookshelf.visibility = if (currentPlusHistory.isEmpty()) View.VISIBLE else View.GONE
+                binding.tvEmptyTitle.text = "Belum Ada Riwayat Baca Plus"
+                binding.tvEmptySubtitle.text = "Buku yang Anda baca lewat E-Pustaka Plus akan muncul di sini beserta halaman terakhirnya"
+            }
         }
     }
 

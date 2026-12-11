@@ -242,7 +242,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="14dp"
                         android:layout_weight="1"
-                        android:text="Riwayat Peminjaman"
+                        android:text="Riwayat Baca &amp; Peminjaman"
                         android:textColor="@color/text_primary"
                         android:textSize="15sp"
                         android:textStyle="bold" />

@@ -9,6 +9,37 @@ const stockKey = type => type === 'kilat' ? 'stokSesiKilat' : 'stokTersedia';
 const active = (data, now) => LOAN_OPEN.includes(data.status) && data.tanggalJatuhTempo > now;
 const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
 
+// Simpan pesan bersama transaksi. Firestore dapat mengulang transaksi, jadi jangan kirim FCM di sini.
+function alert(tx, db, event, id, record, now) {
+  tx.create(db.collection('libraryAlerts').doc(), {
+    event, id, uid: record.userId, book: (record.judulBuku || 'Buku').slice(0, 180),
+    queueId: record.autoQueueId || '', type: typeOf(record), dueAt: record.tanggalJatuhTempo || 0, createdAt: now, sendAt: now
+  });
+}
+
+export function reminderAt(loan) {
+  const due = loan.tanggalJatuhTempo;
+  const window = typeOf(loan) === 'kilat' ? 15 * 60_000 : DAY;
+  const duration = due - (loan.tanggalPinjam || 0);
+  return due - Math.min(window, Math.max(0, Math.floor(duration / 2)));
+}
+
+// Hitung ulang di dalam transaksi agar timer lama tidak menutup pinjaman yang sudah diperpanjang.
+export async function processLoanDeadline(db, ref) {
+  const borrower = await db.runTransaction(async tx => {
+    const doc = await tx.get(ref);
+    const data = doc.data();
+    if (!data || !LOAN_OPEN.includes(data.status) || !(data.tanggalJatuhTempo > 0)) return;
+    const now = Date.now();
+    if (data.tanggalJatuhTempo <= now) return data.userId;
+    if (data.remindedFor !== data.tanggalJatuhTempo && reminderAt(data) <= now) {
+      alert(tx, db, 'due', doc.id, data, now);
+      tx.update(ref, { remindedFor: data.tanggalJatuhTempo });
+    }
+  });
+  if (borrower) await libraryAction(db, { uid: borrower }, { action: 'expire', loanId: ref.id });
+}
+
 // Jalankan aksi perpustakaan (borrow, claim, return, extend, join, cancel) secara atomik dalam satu transaksi Firestore.
 export async function libraryAction(db, user, input) {
   const action = input?.action;
@@ -16,7 +47,8 @@ export async function libraryAction(db, user, input) {
   const loans = db.collection('loans');
   const queues = db.collection('queue');
   const books = db.collection('books');
-  const isLoanAction = action === 'return' || action === 'extend';
+  const returning = action === 'return' || action === 'expire';
+  const isLoanAction = returning || action === 'extend';
   const isQueueAction = action === 'claim' || action === 'cancel';
   if (!isLoanAction && !isQueueAction && !['borrow', 'join'].includes(action)) fail('Tindakan tidak valid.', 400);
   if (isLoanAction ? !idValid(input.loanId) : isQueueAction ? !idValid(input.queueId) : !idValid(input.bookId)) {
@@ -30,11 +62,14 @@ export async function libraryAction(db, user, input) {
       fail('Pinjaman tidak ditemukan.', 404);
     }
     if (entry && (!entry.exists || entry.get('userId') !== uid)) fail('Antrean tidak ditemukan.', 404);
+    if (returning && !LOAN_OPEN.includes(loan.get('status'))) return { ok: true };
+    const expired = returning && loan.get('tanggalJatuhTempo') > 0 && loan.get('tanggalJatuhTempo') <= now;
+    if (action === 'expire' && !expired) return { ok: true };
     const bookId = loan?.get('bookId') || entry?.get('bookId') || input.bookId;
     if (!idValid(bookId)) fail('Buku tidak ditemukan.', 404);
     const book = await tx.get(books.doc(bookId));
     if (!book.exists) {
-      if (action === 'return') {
+      if (returning) {
         tx.update(loan.ref, { status: 'buku_dihapus', tanggalKembali: now });
         return { ok: true };
       }
@@ -59,7 +94,9 @@ export async function libraryAction(db, user, input) {
         fail('Hanya pinjaman reguler aktif yang bisa diperpanjang satu kali.');
       }
       if (sameType.some(doc => doc.get('status') === 'menunggu')) fail('Buku ini masih memiliki antrean.');
-      tx.update(loan.ref, { tanggalJatuhTempo: loan.get('tanggalJatuhTempo') + 3 * DAY, status: 'diperpanjang' });
+      const tanggalJatuhTempo = loan.get('tanggalJatuhTempo') + 3 * DAY;
+      tx.update(loan.ref, { tanggalJatuhTempo, status: 'diperpanjang', extendedAt: now });
+      alert(tx, db, 'extended', loan.id, { ...loan.data(), tanggalJatuhTempo }, now);
       return { ok: true };
     }
     // Daftar antrean baru; reservasi langsung jika stok masih ada, dan naikkan stok otomatis saat antrean menumpuk.
@@ -76,10 +113,12 @@ export async function libraryAction(db, user, input) {
         const expanded = Math.min(configuredMax, startingStock + Math.floor((count + 1 - startingStock * 2) / 3));
         nextStock = Math.max(nextStock, expanded - Math.max(0, startingStock - nextStock));
       }
-      tx.create(newEntry, {
+      const queued = {
         id: newEntry.id, userId: uid, bookId, judulBuku: profile.judul || '', urlSampul: profile.urlSampul || '',
         nomorUrut: number, tanggalDaftar: now, status: canReserve ? 'tersedia' : 'menunggu', tipe: type
-      });
+      };
+      tx.create(newEntry, queued);
+      alert(tx, db, canReserve ? 'available' : 'queued', newEntry.id, queued, now);
       tx.update(book.ref, { jumlahAntrian: count + 1, [stockField]: nextStock });
       return { number };
     }
@@ -87,15 +126,17 @@ export async function libraryAction(db, user, input) {
     if (action === 'cancel') {
       if (!OPEN_QUEUE.includes(entry.get('status'))) return { ok: true };
       const next = sameType.find(doc => doc.id !== entry.id && doc.get('status') === 'menunggu');
-      if (entry.get('status') === 'tersedia' && next) tx.update(next.ref, { status: 'tersedia' });
+      if (entry.get('status') === 'tersedia' && next) {
+        tx.update(next.ref, { status: 'tersedia' });
+        alert(tx, db, 'available', next.id, next.data(), now);
+      }
       const free = entry.get('status') === 'tersedia' && !next;
       tx.delete(entry.ref);
       tx.update(book.ref, { jumlahAntrian: count - 1, ...(free && { [stockField]: stock + 1 }) });
       return { ok: true };
     }
     // Kembalikan buku; jika ada pengantre yang memenuhi syarat pinjam, langsung buat pinjaman otomatis untuknya.
-    if (action === 'return') {
-      if (!LOAN_OPEN.includes(loan.get('status'))) return { ok: true };
+    if (returning) {
       let next;
       for (const candidate of sameType.filter(doc => doc.get('status') === 'menunggu')) {
         const candidateUid = candidate.get('userId');
@@ -103,12 +144,13 @@ export async function libraryAction(db, user, input) {
         const borrower = await readBorrower(db, tx, loans, candidateUid, now);
         if (canBorrow(borrower.existing, bookId, type)) {
           next = candidate;
-          writeLoan(tx, loans, borrower.guard, book, candidateUid, type, now);
+          writeLoan(tx, db, borrower.guard, book, candidateUid, type, now, candidate.id);
           tx.update(candidate.ref, { status: 'dipinjam', tanggalDipinjamOtomatis: now });
           break;
         }
       }
       tx.update(loan.ref, { status: 'dikembalikan', tanggalKembali: now });
+      alert(tx, db, expired ? 'expired' : 'returned', loan.id, loan.data(), now);
       tx.update(book.ref, {
         [stockField]: stock + (next ? 0 : 1),
         ...(next && { jumlahAntrian: count - 1, jumlahPeminjam: Number(book.get('jumlahPeminjam') || 0) + 1 })
@@ -121,7 +163,7 @@ export async function libraryAction(db, user, input) {
     if (!canBorrow(existing, bookId, type)) fail('Buku ini sudah aktif atau batas pinjaman tercapai.');
     if (action === 'claim' && entry.get('status') !== 'tersedia') fail('Giliran Anda belum tersedia.');
     if (action === 'borrow' && stock <= 0) fail('Stok habis. Silakan masuk antrean.');
-    const newLoan = writeLoan(tx, loans, guard, book, uid, type, now);
+    const newLoan = writeLoan(tx, db, guard, book, uid, type, now);
     const ownWaiting = action === 'claim' ? [entry] : sameType.filter(doc => doc.get('userId') === uid);
     let released = 0;
     for (const doc of ownWaiting) {
@@ -156,15 +198,17 @@ function canBorrow(existing, bookId, type) {
 }
 
 // Buat dokumen pinjaman baru (2 jam untuk sesi kilat, 7 hari untuk pinjaman reguler) dan perbarui lock.
-function writeLoan(tx, loans, guard, book, uid, type, now) {
-  const newLoan = loans.doc();
+function writeLoan(tx, db, guard, book, uid, type, now, queueId = null) {
+  const newLoan = db.collection('loans').doc();
   const profile = book.data();
-  tx.create(newLoan, {
+  const record = {
     id: newLoan.id, userId: uid, bookId: book.id, judulBuku: profile.judul || '', urlSampul: profile.urlSampul || '',
     tipe: type, tanggalPinjam: now, tanggalJatuhTempo: now + (type === 'kilat' ? 2 * 3_600_000 : 7 * DAY),
     terakhirDibaca: now, halamanTerakhir: 1, jumlahHalaman: profile.jumlahHalaman || 0,
-    status: 'aktif', secureReader: true
-  });
+    status: 'aktif', secureReader: true, ...(queueId && { autoQueueId: queueId })
+  };
+  tx.create(newLoan, record);
+  alert(tx, db, queueId ? 'auto' : 'borrowed', newLoan.id, record, now);
   tx.set(guard, { updatedAt: now });
   return newLoan;
 }
@@ -175,6 +219,6 @@ export async function settleOverdueLoans(db) {
   const snapshot = await db.collection('loans').where('status', 'in', LOAN_OPEN)
     .where('tanggalJatuhTempo', '>', 0).where('tanggalJatuhTempo', '<=', now).limit(30).get();
   for (const loan of snapshot.docs) {
-    await libraryAction(db, { uid: loan.get('userId') }, { action: 'return', loanId: loan.id });
+    await libraryAction(db, { uid: loan.get('userId') }, { action: 'expire', loanId: loan.id });
   }
 }

@@ -14,16 +14,13 @@ import com.example.perpustakaan2.R
 import com.example.perpustakaan2.data.model.Loan
 import com.example.perpustakaan2.databinding.ItemAdminLoanBinding
 import com.example.perpustakaan2.util.Constants
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.example.perpustakaan2.util.LoanCountdown
 
 class AdminLoanAdapter(
     private val onForceReturnClick: (Loan) -> Unit
 ) : ListAdapter<Loan, AdminLoanAdapter.AdminLoanViewHolder>(LoanDiffCallback()) {
 
     private var userNames: Map<String, String> = emptyMap()
-    private val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("id-ID"))
 
     // Perbarui peta userId -> nama peminjam lalu muat ulang tampilan daftar.
     fun updateUserNames(names: Map<String, String>) {
@@ -44,6 +41,8 @@ class AdminLoanAdapter(
         private val binding: ItemAdminLoanBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private val countdown = LoanCountdown(binding.tvAdminLoanDueDate)
+
         fun bind(loan: Loan) {
             binding.tvAdminLoanTitle.text = loan.judulBuku
 
@@ -57,25 +56,7 @@ class AdminLoanAdapter(
                 else -> "Reguler 7 Hari"
             }
 
-            // Hitung sisa waktu sesi kilat (jam/menit) atau jatuh tempo pinjaman reguler (hari).
-            val remainingMillis = loan.tanggalJatuhTempo - System.currentTimeMillis()
-            binding.tvAdminLoanDueDate.text = if (loan.tipe == Constants.TIPE_KILAT) {
-                if (remainingMillis <= 0L) {
-                    "Kedaluwarsa"
-                } else {
-                    val hours = remainingMillis / Constants.MILLIS_PER_HOUR
-                    val minutes = (remainingMillis % Constants.MILLIS_PER_HOUR) / 60_000L
-                    "Sisa waktu: $hours jam $minutes menit"
-                }
-            } else {
-                val dueStr = dateFormat.format(Date(loan.tanggalJatuhTempo))
-                if (remainingMillis <= 0L) {
-                    "Jatuh tempo: $dueStr (Terlambat)"
-                } else {
-                    val days = (remainingMillis / Constants.MILLIS_PER_DAY) + 1
-                    "Jatuh tempo: $dueStr (Sisa $days hari)"
-                }
-            }
+            countdown.bind(loan.tanggalJatuhTempo)
 
             val totalPagesText = if (loan.jumlahHalaman > 0) loan.jumlahHalaman.toString() else "?"
             binding.tvAdminLoanProgress.text = "Progres: Halaman ${loan.halamanTerakhir} dari $totalPagesText"

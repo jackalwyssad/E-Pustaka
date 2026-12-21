@@ -6,7 +6,10 @@ import express from 'express';
 export function createLocalApp(handler) {
   const app = express();
   app.disable('x-powered-by');
-  app.get('/health', (_req, res) => res.set('Cache-Control', 'no-store').json({ ok: true }));
+  app.get('/health', (_req, res) => {
+    res.set('X-Library-Scheduler', app.locals.libraryReady?.() ? 'ready' : 'starting');
+    res.set('Cache-Control', 'no-store').json({ ok: true });
+  });
   app.use('/admin/books', express.raw({ type: 'application/pdf', limit: '30mb' }));
   app.use('/plus/order', express.raw({ type: 'image/jpeg', limit: '5mb' }));
   // Simpan buffer mentah JSON ke req.rawBody supaya validasi HMAC webhook APIQris cocok dengan body asli.

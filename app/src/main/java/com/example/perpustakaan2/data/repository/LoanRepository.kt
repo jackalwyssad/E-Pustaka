@@ -410,6 +410,11 @@ class LoanRepository(
         }
     }
 
+    // Server memeriksa tenggat terbaru sehingga snapshot lama tidak bisa membatalkan perpanjangan.
+    suspend fun returnIfDue(loanId: String): Result<Unit> =
+        if (EpustakaApi.protectedBuild) libraryAction("expire", "loanId", loanId).map { Unit }
+        else returnBook(loanId)
+
     // Cek semua pinjaman aktif yang sudah lewat jatuh tempo lalu kembalikan otomatis.
     suspend fun checkAndAutoExpireLoans(userId: String? = null) {
         try {
@@ -429,7 +434,7 @@ class LoanRepository(
             for (doc in snapshot.documents) {
                 val due = doc.getLong("tanggalJatuhTempo") ?: 0L
                 if (due in 1..now) {
-                    returnBook(doc.id)
+                    returnIfDue(doc.id)
                 }
             }
         } catch (_: Exception) {}
@@ -463,7 +468,7 @@ class LoanRepository(
                 if (expiredLoans.isNotEmpty()) {
                     launch(Dispatchers.IO) {
                         for (exp in expiredLoans) {
-                            try { returnBook(exp.id) } catch (_: Exception) {}
+                            try { returnIfDue(exp.id) } catch (_: Exception) {}
                         }
                     }
                 }
@@ -521,7 +526,7 @@ class LoanRepository(
                 .firstOrNull { it.status == Constants.STATUS_AKTIF || it.status == Constants.STATUS_DIPERPANJANG }
 
             if (active != null && active.tanggalJatuhTempo in 1..System.currentTimeMillis()) {
-                returnBook(active.id)
+                returnIfDue(active.id)
                 null
             } else {
                 active

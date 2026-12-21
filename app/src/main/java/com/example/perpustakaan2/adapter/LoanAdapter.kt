@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.example.perpustakaan2.R
+import com.example.perpustakaan2.util.LoanCountdown
 import com.example.perpustakaan2.data.model.Loan
 import com.example.perpustakaan2.databinding.ItemLoanBinding
 import java.text.SimpleDateFormat
@@ -34,6 +35,8 @@ class LoanAdapter(
     }
 
     inner class LoanViewHolder(private val binding: ItemLoanBinding) : RecyclerView.ViewHolder(binding.root) {
+        private val countdown = if (isHistoryMode) null else LoanCountdown(binding.tvLoanDueDate)
+
         fun bind(loan: Loan) {
             val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("id-ID"))
             binding.tvLoanTitle.text = loan.judulBuku
@@ -68,16 +71,7 @@ class LoanAdapter(
             } else {
                 // Mode rak aktif: bedakan tampilan sesi kilat 2 jam dan pinjaman reguler 7 hari.
                 if (loan.tipe == com.example.perpustakaan2.util.Constants.TIPE_KILAT) {
-                    val remainingMillis = loan.tanggalJatuhTempo - System.currentTimeMillis()
-                    if (remainingMillis <= 0) {
-                        binding.tvLoanStatus.text = "SESI KILAT (KEDALUWARSA)"
-                        binding.tvLoanDueDate.text = "Waktu 2 jam telah habis. Sedang proses pengembalian."
-                    } else {
-                        val hours = remainingMillis / (3600 * 1000)
-                        val minutes = (remainingMillis % (3600 * 1000)) / (60 * 1000)
-                        binding.tvLoanStatus.text = "SESI KILAT (2 JAM)"
-                        binding.tvLoanDueDate.text = "Sisa Waktu: $hours jam $minutes menit"
-                    }
+                    binding.tvLoanStatus.text = "SESI KILAT (2 JAM)"
                     binding.btnReturnLoan.text = "Akhiri Sesi"
                 } else {
                     binding.tvLoanStatus.text = if (loan.status == com.example.perpustakaan2.util.Constants.STATUS_DIPERPANJANG) {
@@ -85,10 +79,9 @@ class LoanAdapter(
                     } else {
                         "PINJAMAN AKTIF (7 HARI)"
                     }
-                    val dueStr = dateFormat.format(Date(loan.tanggalJatuhTempo))
-                    binding.tvLoanDueDate.text = "Jatuh tempo: $dueStr"
                     binding.btnReturnLoan.text = "Kembalikan"
                 }
+                countdown?.bind(loan.tanggalJatuhTempo)
                 binding.tvReadingProgress.text = "Progres: Halaman ${loan.halamanTerakhir} dari ${if (loan.jumlahHalaman > 0) loan.jumlahHalaman else '?'}"
                 binding.btnReturnLoan.visibility = android.view.View.VISIBLE
                 binding.btnReadLoan.text = "Lanjut Baca (Hal ${loan.halamanTerakhir})"

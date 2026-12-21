@@ -210,7 +210,7 @@ class PdfReaderActivity : AppCompatActivity() {
                 .setMessage("Waktu Sesi Baca Kilat (2 Jam) telah berakhir. Buku telah otomatis dikembalikan.")
                 .setPositiveButton("OK") { _, _ ->
                     lifecycleScope.launch {
-                        if (loanId.isNotBlank()) loanRepository.returnBook(loanId)
+                        if (loanId.isNotBlank()) loanRepository.returnIfDue(loanId)
                         finish()
                     }
                 }
@@ -236,7 +236,7 @@ class PdfReaderActivity : AppCompatActivity() {
                         .setMessage("Waktu Sesi Baca Kilat 2 jam Anda telah berakhir. Buku telah otomatis dikembalikan.")
                         .setPositiveButton("OK") { _, _ ->
                             lifecycleScope.launch {
-                                if (loanId.isNotBlank()) loanRepository.returnBook(loanId)
+                                if (loanId.isNotBlank()) loanRepository.returnIfDue(loanId)
                                 finish()
                             }
                         }

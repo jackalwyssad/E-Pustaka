@@ -128,8 +128,9 @@ internal class EpustakaApi {
         return withContext(Dispatchers.IO) {
             val connection = URL(endpoint + path).openConnection() as HttpURLConnection
             try {
-                connection.connectTimeout = 10_000
-                connection.readTimeout = 20_000
+                val detach = path == "/library/device" && body?.optBoolean("enabled") == false
+                connection.connectTimeout = if (detach) 1_000 else 10_000
+                connection.readTimeout = if (detach) 1_000 else 20_000
                 connection.instanceFollowRedirects = false
                 token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
                 if (body != null) {

@@ -39,6 +39,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import com.example.perpustakaan2.util.LibraryDeviceWorker
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -424,12 +426,17 @@ class ProfileFragment : Fragment() {
             .setTitle("Keluar Akun")
             .setMessage("Apakah Anda yakin ingin keluar?")
             .setPositiveButton("Keluar") { _, _ ->
-                com.example.perpustakaan2.util.LibrarySyncService.stop(requireContext())
-                authRepository.logout()
-                val intent = Intent(requireContext(), LoginActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                val app = requireContext().applicationContext
+                com.example.perpustakaan2.util.LibrarySyncService.stop(app)
+                lifecycleScope.launch {
+                    withTimeoutOrNull(2_000) { LibraryDeviceWorker.detach(app) }
+                    authRepository.logout()
+                    androidx.core.app.NotificationManagerCompat.from(app).cancelAll()
+                    val intent = Intent(app, LoginActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    }
+                    app.startActivity(intent)
                 }
-                startActivity(intent)
             }
             .setNegativeButton("Batal", null)
             .show()

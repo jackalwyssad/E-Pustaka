@@ -15,10 +15,10 @@ import com.example.perpustakaan2.R
 import com.example.perpustakaan2.data.model.Loan
 import com.example.perpustakaan2.data.model.QueueEntry
 import com.example.perpustakaan2.ui.MainActivity
-import java.util.Calendar
+import com.google.firebase.auth.FirebaseAuth
 
 /**
- * Helper izin, channel, deduplikasi harian, dan pembuatan notifikasi pengingat peminjaman serta antrean.
+ * Helper izin, channel, deduplikasi per kejadian, dan pembuatan notifikasi pengingat peminjaman serta antrean.
  * Terhubung ke SharedPreferences lokal (`epustaka_notification_prefs`) dan intent pembuka `MainActivity`.
  * Dipakai oleh MainActivity, LibrarySyncService, dan ReminderWorker.
  */
@@ -71,83 +71,55 @@ object NotificationHelper {
         prefs.edit().putBoolean(KEY_PERMISSION_ASKED, true).apply()
     }
 
-    // Susun pesan sisa waktu (menit untuk Baca Kilat, jam untuk reguler) lalu tampilkan notifikasi pengingat.
     fun notifyLoanDueSoon(context: Context, loan: Loan, remainingMillis: Long) {
-        if (remainingMillis <= 0L) return
-
-        val isKilat = loan.tipe == Constants.TIPE_KILAT
-        val dedupKey = "loan_${loan.id}_${loan.tipe}"
-        val notificationId = dedupKey.hashCode()
-
-        val title: String
-        val message: String
-        if (isKilat) {
-            val remainingMinutes = ((remainingMillis + 59_999L) / 60_000L).coerceAtLeast(1L)
-            title = "Sesi Baca Kilat Hampir Berakhir"
-            message = "Sesi kilat \"${loan.judulBuku}\" tersisa $remainingMinutes menit lagi."
-        } else {
-            val remainingHours = ((remainingMillis + Constants.MILLIS_PER_HOUR - 1L) / Constants.MILLIS_PER_HOUR).coerceAtLeast(1L)
-            title = "Pengingat Pengembalian Buku"
-            message = "Masa pinjam \"${loan.judulBuku}\" tersisa $remainingHours jam lagi."
-        }
-
-        showReminder(context, dedupKey, notificationId, title, message)
+        val window = if (loan.tipe == Constants.TIPE_KILAT) 15 * 60_000L else Constants.MILLIS_PER_DAY
+        val threshold = minOf(window, (loan.tanggalJatuhTempo - loan.tanggalPinjam) / 2)
+        if (remainingMillis !in 1..threshold) return
+        notifyEvent(context, LibraryAlert(loan.userId, "due", loan.id, loan.judulBuku,
+            loan.tipe == Constants.TIPE_KILAT, loan.tanggalJatuhTempo))
     }
 
-    // Kirim notifikasi saat status buku yang diantre sudah berubah menjadi tersedia untuk diklaim.
+    // Cadangan saat layar terbuka. Kunci sama dengan pesan FCM, tanpa mengulang riwayat lama.
+    fun notifyRecentLoan(context: Context, loan: Loan, since: Long) {
+        val due = loan.tanggalJatuhTempo
+        val event = when {
+            loan.status == Constants.STATUS_DIKEMBALIKAN && loan.tanggalKembali >= since ->
+                if (due in 1..loan.tanggalKembali) "expired" else "returned"
+            due <= System.currentTimeMillis() -> return
+            loan.status == Constants.STATUS_DIPERPANJANG && loan.extendedAt >= since -> "extended"
+            loan.status == Constants.STATUS_AKTIF && loan.tanggalPinjam >= since ->
+                if (loan.autoQueueId.isEmpty()) "borrowed" else "auto"
+            else -> return
+        }
+        val id = if (event == "auto") loan.autoQueueId else loan.id
+        notifyEvent(context, LibraryAlert(loan.userId, event, id, loan.judulBuku,
+            loan.tipe == Constants.TIPE_KILAT, due))
+    }
+
     fun notifyQueueAvailable(context: Context, queue: QueueEntry) {
-        val dedupKey = "queue_${queue.id}"
-        val notificationId = dedupKey.hashCode()
-        val title = "Buku Antrian Tersedia"
-        val message = "\"${queue.judulBuku}\" sudah tersedia untuk Anda klaim sekarang."
-
-        showReminder(context, dedupKey, notificationId, title, message)
+        notifyEvent(context, LibraryAlert(queue.userId, "available", queue.id, queue.judulBuku,
+            queue.tipe == Constants.TIPE_KILAT, 0))
     }
 
-    // Kirim notifikasi sekali saja ketika buku antrean otomatis masuk ke rak pinjaman pengguna.
     fun notifyAutoBorrowedFromQueue(context: Context, queue: QueueEntry) {
-        if (!hasNotificationPermission(context)) return
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val onceKey = "auto_borrowed_${queue.id}"
-        if (prefs.getBoolean(onceKey, false)) return
-
-        val isKilat = queue.tipe == Constants.TIPE_KILAT
-        val title = if (isKilat) "Sesi Kilat Antrian Aktif" else "Buku Antrian Otomatis Dipinjam"
-        val message = if (isKilat) {
-            "Slot Sesi Kilat \"${queue.judulBuku}\" telah tersedia dan otomatis aktif selama 2 jam di Rak Buku Anda."
-        } else {
-            "\"${queue.judulBuku}\" telah dikembalikan dan otomatis masuk ke Rak Buku Anda selama 7 hari."
-        }
-        showReminder(
-            context = context,
-            dedupKey = onceKey,
-            notificationId = onceKey.hashCode(),
-            title = title,
-            message = message,
-            useOneTimeKey = true
-        )
+        notifyEvent(context, LibraryAlert(queue.userId, "auto", queue.id, queue.judulBuku,
+            queue.tipe == Constants.TIPE_KILAT, 0))
     }
 
-    // Tampilkan notifikasi dengan deduplikasi lewat SharedPreferences (sekali kirim atau maksimal sekali per hari).
-    fun showReminder(
-        context: Context,
-        dedupKey: String,
-        notificationId: Int,
-        title: String,
-        message: String,
-        useOneTimeKey: Boolean = false
-    ) {
-        if (!hasNotificationPermission(context)) return
-
+    @Synchronized
+    internal fun notifyEvent(context: Context, alert: LibraryAlert) {
+        if (FirebaseAuth.getInstance().currentUser?.uid != alert.uid || !hasNotificationPermission(context)) return
+        val (title, message) = alert.content(System.currentTimeMillis()) ?: return
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val todayKey = currentDayKey()
-        if (useOneTimeKey) {
-            if (prefs.getBoolean(dedupKey, false)) return
-        } else if (prefs.getInt(dedupKey, -1) == todayKey) {
-            return
-        }
-
+        val dedupKey = alert.key
+        if (prefs.contains(dedupKey)) return
+        val notificationId = dedupKey.hashCode()
         ensureChannel(context)
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) return
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -171,20 +143,10 @@ object NotificationHelper {
             .build()
 
         try {
-            NotificationManagerCompat.from(context).notify(notificationId, notification)
-            if (useOneTimeKey) {
-                prefs.edit().putBoolean(dedupKey, true).apply()
-            } else {
-                prefs.edit().putInt(dedupKey, todayKey).apply()
-            }
+            manager.notify(notificationId, notification)
+            prefs.edit().putBoolean(dedupKey, true).apply()
         } catch (_: SecurityException) {
-            // Permission revoked concurrently
+            // Izin bisa dicabut saat pesan tiba.
         }
-    }
-
-    // Hitung kunci angka unik per hari kalender (tahun + hari ke-N) untuk batas kirim harian.
-    private fun currentDayKey(): Int {
-        val cal = Calendar.getInstance()
-        return cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
     }
 }

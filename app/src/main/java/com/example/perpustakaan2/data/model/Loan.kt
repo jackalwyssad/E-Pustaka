@@ -19,7 +19,10 @@ data class Loan(
     val halamanTerakhir: Int = 1,
     val jumlahHalaman: Int = 0,
     val status: String = "aktif",
-    val urlPdf: String = ""
+    val urlPdf: String = "",
+    val tanggalKembali: Long = 0L,
+    val extendedAt: Long = 0L,
+    val autoQueueId: String = ""
 ) {
     // Alias berbahasa Inggris untuk properti utama pinjaman.
     val bookTitle: String get() = judulBuku
@@ -62,7 +65,10 @@ data class Loan(
                 halamanTerakhir = toIntSafe(data["halamanTerakhir"], 1),
                 jumlahHalaman = toIntSafe(data["jumlahHalaman"], 0),
                 status = data["status"]?.toString() ?: "aktif",
-                urlPdf = data["urlPdf"]?.toString() ?: ""
+                urlPdf = data["urlPdf"]?.toString() ?: "",
+                tanggalKembali = toLongSafe(data["tanggalKembali"], 0L),
+                extendedAt = toLongSafe(data["extendedAt"], 0L),
+                autoQueueId = data["autoQueueId"]?.toString().orEmpty()
             )
         }
     }

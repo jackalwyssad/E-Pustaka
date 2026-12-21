@@ -211,7 +211,7 @@ Agar server selalu menyala dengan URL HTTPS permanen tanpa kartu kredit dan file
      npm --prefix functions run sync:s3
      ```
 
-> **Catatan Deploy Cloud (Firebase Blaze)**: Jika ingin menjalankan backend sepenuhnya di Firebase Cloud Functions, salin `functions/.env.example` ke `functions/.env`, simpan secret dengan `firebase functions:secrets:set`, lalu deploy dengan `firebase deploy --only functions:epustakaApiQris,functions:reconcileApiQris,firestore,storage --project ID_PROYEK_FIREBASE`.
+> **Catatan Deploy Cloud (Firebase Blaze)**: Jika ingin menjalankan backend sepenuhnya di Firebase Cloud Functions, salin `functions/.env.example` ke `functions/.env`, simpan secret dengan `firebase functions:secrets:set`, lalu deploy dengan `firebase deploy --only functions:epustakaApiQris,functions:reconcileApiQris,functions:sendLibraryAlert,firestore,storage --project ID_PROYEK_FIREBASE`.
 
 ---
 
@@ -240,6 +240,7 @@ Proyek ini menyediakan unit test untuk bagian Android maupun backend:
 | `categories` | Daftar kategori buku |
 | `loans` | Catatan peminjaman aktif dan riwayat (`pinjam` 7 hari / `kilat` 2 jam) |
 | `queue` | Antrean peminjaman saat stok buku habis |
+| `libraryDevices`, `libraryAlerts` | Perangkat FCM dan antrean pesan privat yang dikelola server |
 | `favorites` | Daftar buku favorit masing-masing pengguna |
 | `reviews` | Ulasan dan rating buku dari peminjam |
 | `bookMedia`, `paymentOrders`, `paymentSettings`, `plusPromos` | Metadata halaman buku privat, transaksi QRIS, pengaturan harga, dan status promo E-Pustaka Plus (dikelola backend) |
@@ -257,6 +258,14 @@ Demi keamanan kredensial, file berikut sengaja diabaikan melalui `.gitignore` da
 
 ---
 
-## Catatan Pengujian Durasi Pinjam (Untuk Demo)
+## Pengembalian otomatis dan notifikasi
 
-Secara bawaan, durasi pinjaman diatur di `app/src/main/java/com/example/perpustakaan2/util/Constants.kt` (`MASA_PINJAM_HARI = 7` hari dan `MASA_SESI_KILAT_JAM = 2` jam) serta dihitung di `LoanRepository.kt`. Untuk keperluan demo pengembalian otomatis saat presentasi, perhitungan `dueDate` pada `LoanRepository.kt` dapat diubah sementara ke satuan menit (misalnya `now + (5 * 60_000L)` untuk 5 menit).
+Pada build dengan `epustakaApiUrl`, server Express di Railway menetapkan durasi reguler 7 hari dan sesi kilat 2 jam di `functions/library.js`. Jalankan server terus-menerus agar timer tetap aktif. Saat proses dimulai, `library-scheduler.js` memuat pinjaman aktif dan pesan tertunda dari Firestore. Perpanjangan mengganti timer lama. Pemeriksaan 5 menit tetap berjalan sebagai cadangan.
+
+1. Gunakan proyek Firebase yang sama untuk `google-services.json` dan akun layanan backend. Aktifkan Firebase Cloud Messaging API (v1) dan pastikan akun layanan dapat mengirim pesan. Pertahankan akses koleksi perangkat dan pesan hanya untuk backend.
+2. Setelah deploy, periksa `GET /health`. Header `X-Library-Scheduler` bernilai `ready` setelah kedua listener menerima snapshot awal. Status ini tidak menguji penerimaan di HP.
+3. Instal APK baru, masuk sebagai anggota dan izinkan notifikasi. Aplikasi mendaftarkan token lewat `POST /library/device`. Pengingat reguler dikirim 24 jam sebelum jatuh tempo dan pengingat kilat 15 menit sebelumnya. Untuk durasi singkat, pengingat paling awal muncul di pertengahan masa pinjam.
+4. Untuk uji tanpa mengganggu koleksi asli, gunakan proyek pengujian dan buku dengan satu slot. Pinjam sebagai A dan antre sebagai B. Pada dokumen pinjaman uji yang baru dibuat, setel `tanggalJatuhTempo` ke `tanggalPinjam + 60000` dalam milidetik. Tutup aplikasi seperti biasa dan kunci HP. Periksa pengingat, pengembalian otomatis, serta buku yang masuk ke rak B. Ulangi tanpa antrean untuk memastikan stok kembali. Hindari Paksa Berhenti.
+5. Jika menggunakan opsi Cloud Functions, sertakan `functions:sendLibraryAlert` dan fungsi rekonsiliasi saat deploy. Jalur ini menggunakan jadwal rekonsiliasi 5 menit untuk tenggat. Timer per pinjaman tersedia di server Express.
+
+Build debug tanpa URL backend tetap mengikuti `Constants.kt` dan `LoanRepository.kt`. Mode tersebut tidak mendaftarkan perangkat ke FCM E-Pustaka.

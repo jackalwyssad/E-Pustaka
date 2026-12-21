@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.example.perpustakaan2.R
 import com.example.perpustakaan2.data.model.Loan
 import com.example.perpustakaan2.data.model.QueueEntry
+import com.example.perpustakaan2.data.repository.EpustakaApi
 import com.example.perpustakaan2.data.repository.LoanRepository
 import com.example.perpustakaan2.ui.MainActivity
 import com.google.firebase.auth.FirebaseAuth
@@ -42,7 +43,7 @@ class LibrarySyncService : Service() {
 
         // Jalankan foreground service hanya jika pengguna sudah login dan izin notifikasi sudah diberikan.
         fun start(context: Context) {
-            if (FirebaseAuth.getInstance().currentUser == null) return
+            if (EpustakaApi.configured || FirebaseAuth.getInstance().currentUser == null) return
             if (!NotificationHelper.hasNotificationPermission(context)) return
             try {
                 val intent = Intent(context, LibrarySyncService::class.java)
@@ -76,7 +77,7 @@ class LibrarySyncService : Service() {
     // Pasang listener Firestore untuk UID yang sedang login; hentikan service jika sesi sudah kosong.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val uid = FirebaseAuth.getInstance().currentUser?.uid
-        if (uid == null) {
+        if (uid == null || EpustakaApi.configured) {
             stopSelf()
             return START_NOT_STICKY
         }

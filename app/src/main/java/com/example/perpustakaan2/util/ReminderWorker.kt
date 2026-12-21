@@ -58,6 +58,10 @@ class ReminderWorker(
 
         val firestore = FirebaseFirestore.getInstance()
         val now = System.currentTimeMillis()
+        val prefs = applicationContext.getSharedPreferences("library_push", Context.MODE_PRIVATE)
+        if (now - prefs.getLong("registered", 0L) > 7 * Constants.MILLIS_PER_DAY) {
+            LibraryDeviceWorker.schedule(applicationContext)
+        }
 
         // Cek pinjaman aktif yang tersisa kurang dari 15 menit (kilat) atau 24 jam (reguler).
         try {
@@ -97,7 +101,7 @@ class ReminderWorker(
                 val entry = QueueEntry.fromSnapshot(doc)
                 if (status == Constants.STATUS_TERSEDIA) {
                     NotificationHelper.notifyQueueAvailable(applicationContext, entry)
-                } else if (status == "dipinjam" && (doc.getLong("tanggalDipinjamOtomatis") ?: 0L) > 0L) {
+                } else if (status == "dipinjam" && (doc.getLong("tanggalDipinjamOtomatis") ?: 0L) >= now - Constants.MILLIS_PER_HOUR) {
                     NotificationHelper.notifyAutoBorrowedFromQueue(applicationContext, entry)
                 }
             }

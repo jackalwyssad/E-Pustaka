@@ -486,7 +486,7 @@ class BookDetailActivity : AppCompatActivity() {
                     isAutoReturningKilat = true
                     lifecycleScope.launch {
                         try {
-                            loanRepository.returnBook(loan.id)
+                            loanRepository.returnIfDue(loan.id)
                             activeLoan = null
                             refreshBook()
                         } finally {

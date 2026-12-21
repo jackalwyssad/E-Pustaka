@@ -6,6 +6,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { configuredApiQris } from './apiqris.js';
 import { parseServiceAccountJson } from './firebase-env.js';
 import { createApiHandler } from './http-api.js';
+import { watchLibrary } from './library-scheduler.js';
 import { settleOverdueLoans } from './library.js';
 import { createLocalApp } from './local-app.js';
 import {
@@ -47,7 +48,11 @@ export const server = app.listen(port, host, () => console.log(
   `E-Pustaka http://${host}:${port} · QRIS ${payments.mode} · media ${storageLabel}`
 ));
 
-// Sinkronisasi berkala tiap 5 menit untuk mengecek order QRIS pending dan mengembalikan pinjaman lewat jatuh tempo.
+const library = watchLibrary(db);
+app.locals.libraryReady = library.ready;
+server.once('close', library.stop);
+
+// Cadangan jika listener terputus. Sinkronisasi berkala tiap 5 menit untuk mengecek order QRIS pending dan mengembalikan pinjaman lewat jatuh tempo.
 let refreshing = false;
 setInterval(async () => {
   if (refreshing) return;

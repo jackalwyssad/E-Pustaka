@@ -24,6 +24,7 @@ import com.example.perpustakaan2.ui.fragment.HomeFragment
 import com.example.perpustakaan2.ui.fragment.ProfileFragment
 import com.example.perpustakaan2.ui.fragment.SearchFragment
 import com.example.perpustakaan2.util.Constants
+import com.example.perpustakaan2.util.LibraryDeviceWorker
 import com.example.perpustakaan2.util.LibrarySyncService
 import com.example.perpustakaan2.util.NotificationHelper
 import com.example.perpustakaan2.util.ReminderWorker
@@ -32,6 +33,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -52,6 +54,8 @@ class MainActivity : AppCompatActivity() {
     private val bookshelfFragment = BookshelfFragment()
     private val profileFragment = ProfileFragment()
 
+    private val observeSince = System.currentTimeMillis() - 5_000L
+    private var registeredPermission: Boolean? = null
     private var latestLoans: List<Loan> = emptyList()
     private var latestQueues: List<QueueEntry> = emptyList()
     private var autoBorrowQueueListener: ListenerRegistration? = null
@@ -62,6 +66,7 @@ class MainActivity : AppCompatActivity() {
     private val requestNotificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
+        syncDevice()
         if (isGranted) {
             LibrarySyncService.start(this)
             checkLoanReminders(latestLoans)
@@ -77,7 +82,7 @@ class MainActivity : AppCompatActivity() {
         setupBottomNavigation()
         NotificationHelper.ensureChannel(this)
         ReminderWorker.schedule(this)
-        LibrarySyncService.start(this)
+        if (!EpustakaApi.configured) LibrarySyncService.start(this)
         requestNotificationPermissionOnce()
         observeReminders()
 
@@ -118,9 +123,23 @@ class MainActivity : AppCompatActivity() {
         val uid = authRepository.currentUser?.uid ?: return
         lifecycleScope.launch {
             launch {
-                loanRepository.getActiveLoansFlow(uid).collectLatest { loans ->
-                    latestLoans = loans
-                    checkLoanReminders(loans)
+                loanRepository.getLoanHistoryFlow(uid).collectLatest { loans ->
+                    loans.forEach { NotificationHelper.notifyRecentLoan(this@MainActivity, it, observeSince) }
+                    latestLoans = loans.filter {
+                        it.status == Constants.STATUS_AKTIF || it.status == Constants.STATUS_DIPERPANJANG
+                    }
+                    // collectLatest membatalkan jadwal lokal saat pinjaman berubah atau diperpanjang.
+                    kotlinx.coroutines.coroutineScope {
+                        for (loan in latestLoans) launch {
+                            val due = loan.tanggalJatuhTempo
+                            val window = if (loan.tipe == Constants.TIPE_KILAT) 15 * 60_000L else Constants.MILLIS_PER_DAY
+                            val threshold = minOf(window, (due - loan.tanggalPinjam) / 2)
+                            delay(due - threshold - System.currentTimeMillis())
+                            NotificationHelper.notifyLoanDueSoon(this@MainActivity, loan, due - System.currentTimeMillis())
+                            delay(due - System.currentTimeMillis())
+                            if (due > 0 && authRepository.currentUser?.uid == uid) loanRepository.returnIfDue(loan.id)
+                        }
+                    }
                 }
             }
             launch {
@@ -140,7 +159,7 @@ class MainActivity : AppCompatActivity() {
                 if (error != null || snapshot == null) return@addSnapshotListener
                 for (doc in snapshot.documents) {
                     val autoTime = doc.getLong("tanggalDipinjamOtomatis") ?: 0L
-                    if (autoTime > 0L) {
+                    if (autoTime >= observeSince) {
                         NotificationHelper.notifyAutoBorrowedFromQueue(this, QueueEntry.fromSnapshot(doc))
                     }
                 }
@@ -156,22 +175,8 @@ class MainActivity : AppCompatActivity() {
     // Kirim pengingat jatuh tempo jika pinjaman reguler tersisa <= 24 jam atau sesi kilat <= 15 menit.
     private fun checkLoanReminders(loans: List<Loan>) {
         val now = System.currentTimeMillis()
-        val regularThresholdMillis = 24L * Constants.MILLIS_PER_HOUR
-        val kilatThresholdMillis = 15L * 60_000L
-
         for (loan in loans) {
-            val remaining = loan.tanggalJatuhTempo - now
-            if (remaining <= 0L) continue
-
-            val isWithinWindow = if (loan.tipe == Constants.TIPE_KILAT) {
-                remaining <= kilatThresholdMillis
-            } else {
-                remaining <= regularThresholdMillis
-            }
-
-            if (isWithinWindow) {
-                NotificationHelper.notifyLoanDueSoon(this, loan, remaining)
-            }
+            NotificationHelper.notifyLoanDueSoon(this, loan, loan.tanggalJatuhTempo - now)
         }
     }
 
@@ -222,8 +227,16 @@ class MainActivity : AppCompatActivity() {
         if (hasFocus && ::binding.isInitialized) showPlusPromo()
     }
 
+    private fun syncDevice() {
+        val granted = NotificationHelper.hasNotificationPermission(this)
+        if (registeredPermission == granted) return
+        registeredPermission = granted
+        LibraryDeviceWorker.schedule(this)
+    }
+
     override fun onPostResume() {
         super.onPostResume()
+        syncDevice()
         showPlusPromo()
     }
 

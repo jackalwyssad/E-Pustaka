@@ -5,6 +5,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { defineSecret } from 'firebase-functions/params';
+import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { sandboxPayments } from './payments.js';
@@ -12,7 +13,10 @@ import { configuredApiQris } from './apiqris.js';
 import { createApiHandler } from './http-api.js';
 import { cloudPages, cloudPageSaver, cloudProofReader, cloudProofSaver } from './media.js';
 import { publishBookPdf } from './publish.js';
-import { settleOverdueLoans } from './library.js';
+import { processLoanDeadline } from './library.js';
+import { deliverAlert } from './library-push.js';
+import { nextLoanTime } from './library-scheduler.js';
+import { LOAN_OPEN, DAY } from './domain.js';
 
 const app = getApps()[0] || initializeApp();
 const db = getFirestore(app);
@@ -49,10 +53,27 @@ export const epustakaApiQris = onRequest(
   handler(apiqris, '/webhook/apiqris')
 );
 
-// Jadwal rutin tiap 5 menit untuk mengecek pembayaran pending dan menutup pinjaman lewat jatuh tempo.
+// Cloud Functions tidak menjamin proses selalu hidup. Gunakan trigger untuk pesan dan cron untuk tenggat.
+export const sendLibraryAlert = onDocumentCreated({
+  region, document: 'libraryAlerts/{alertId}'
+}, event => deliverAlert(db, event.data.ref));
+
+async function checkLibrary() {
+  const now = Date.now();
+  const [loans, alerts] = await Promise.all([
+    db.collection('loans').where('status', 'in', LOAN_OPEN)
+      .where('tanggalJatuhTempo', '>', 0).where('tanggalJatuhTempo', '<=', now + DAY).get(),
+    db.collection('libraryAlerts').where('sendAt', '<=', now).limit(30).get()
+  ]);
+  for (const loan of loans.docs) {
+    if (nextLoanTime(loan.data()) <= now) await processLoanDeadline(db, loan.ref);
+  }
+  await Promise.all(alerts.docs.map(doc => deliverAlert(db, doc.ref)));
+}
+
 function schedule(secrets, createPayments) {
   return onSchedule({ region, secrets, schedule: 'every 5 minutes', maxInstances: 1 }, async () => {
-    await Promise.all([createPayments().refreshPending(), settleOverdueLoans(db)]);
+    await Promise.all([createPayments().refreshPending(), checkLibrary()]);
   });
 }
 

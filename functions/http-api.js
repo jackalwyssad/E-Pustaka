@@ -3,6 +3,7 @@
 import { pipeline } from 'node:stream/promises';
 import { adminReport } from './reports.js';
 import { readerRequest } from './reader.js';
+import { registerDevice } from './library-push.js';
 import { libraryAction } from './library.js';
 
 const PROMO_VERSION = 2;
@@ -88,6 +89,9 @@ export function createApiHandler({
         return res.json(await adminReport(db, req.query, Date.now(), payments.mode));
       }
       // Aksi peminjaman/antrean, status langganan Plus, dan pengecekan pop-up promo Plus
+      if (path === '/library/device' && req.method === 'POST') {
+        return res.json(await registerDevice(db, user.uid, req.body));
+      }
       if (path === '/library/action' && req.method === 'POST') {
         return res.json(await libraryAction(db, user, req.body));
       }

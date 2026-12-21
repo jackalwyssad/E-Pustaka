@@ -89,6 +89,14 @@
             android:exported="false" />
 
         <service
+            android:name=".util.LibraryMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name=".util.LibrarySyncService"
             android:enabled="true"
             android:exported="false"

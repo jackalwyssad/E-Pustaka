@@ -24,6 +24,7 @@ export class MemoryDb {
         const key = prefix + id;
         const ref = {
           id, key,
+          collection: child => db.collection(key + '/' + child),
           getSync() {
             const record = db.values.get(key);
             return { ref, id, exists: Boolean(record), data: () => record, get: field => record?.[field] };

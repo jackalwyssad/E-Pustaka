@@ -3,6 +3,7 @@ package com.example.perpustakaan2.data.repository
 import com.example.perpustakaan2.util.UserMessage
 import com.example.perpustakaan2.data.model.Book
 import com.example.perpustakaan2.data.model.Loan
+import com.example.perpustakaan2.data.model.readingStreak
 import com.example.perpustakaan2.util.Constants
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
@@ -381,42 +382,22 @@ class LoanRepository(
     ): Result<Unit> {
         return try {
             val now = System.currentTimeMillis()
-            val updateMap = mutableMapOf<String, Any>(
-                "halamanTerakhir" to page,
-                "terakhirDibaca" to now
-            )
-            if (totalBookPages > 0) {
-                updateMap["jumlahHalaman"] = totalBookPages
-            }
-            loansCollection.document(loanId).update(updateMap).await()
-
-            // Update statistik baca dan hitung streak harian berdasarkan selisih hari sejak terakhir membaca.
-            try {
-                val userRef = usersCollection.document(userId)
-                val userDoc = userRef.get().await()
-                if (userDoc.exists()) {
-                    val totalHalaman = (userDoc.getLong("totalHalamanDibaca") ?: 0) + 1
-                    val lastRead = userDoc.getLong("terakhirBaca") ?: 0L
-                    var streak = (userDoc.getLong("streakHari") ?: 0).toInt()
-
-                    val dayInMillis = Constants.MILLIS_PER_DAY
-                    val diffDays = (now / dayInMillis) - (lastRead / dayInMillis)
-
-                    if (diffDays == 1L) {
-                        streak += 1
-                    } else if (diffDays > 1L) {
-                        streak = 1
-                    } else if (diffDays == 0L && streak == 0) {
-                        streak = 1
-                    }
-
-                    userRef.update(mapOf(
-                        "totalHalamanDibaca" to totalHalaman,
-                        "streakHari" to streak,
-                        "terakhirBaca" to now
-                    )).await()
-                }
-            } catch (_: Exception) {}
+            // Pembaca lokal tanpa backend memakai aturan hari WIB yang sama.
+            val userRef = usersCollection.document(userId)
+            firestore.runTransaction { tx ->
+                val user = tx.get(userRef)
+                val last = user.getLong("terakhirBaca") ?: 0L
+                val streak = readingStreak((user.getLong("streakHari") ?: 0).toInt(), last, now)
+                val progress = mutableMapOf<String, Any>("halamanTerakhir" to page, "terakhirDibaca" to now)
+                if (totalBookPages > 0) progress["jumlahHalaman"] = totalBookPages
+                tx.update(loansCollection.document(loanId), progress)
+                if (now >= last) tx.update(userRef, mapOf(
+                    "totalHalamanDibaca" to (user.getLong("totalHalamanDibaca") ?: 0L) + 1,
+                    "streakHari" to if (streak.readToday) streak.days else streak.days + 1,
+                    "terakhirBaca" to now
+                ))
+                Unit
+            }.await()
 
             Result.success(Unit)
         } catch (e: Exception) {

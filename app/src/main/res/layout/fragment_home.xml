@@ -81,9 +81,10 @@
                             <ImageView
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
-                                android:contentDescription="Streak"
+                                android:id="@+id/ivStreak"
+                                android:importantForAccessibility="no"
                                 android:src="@drawable/ic_fire"
-                                app:tint="@color/gold_star" />
+                                app:tint="@color/streak_inactive" />
 
                             <TextView
                                 android:id="@+id/tvStreakDays"

@@ -22,7 +22,7 @@ data class User(
     val photoUrl: String get() = fotoProfil ?: ""
     val booksCompleted: Int get() = totalBukuDibaca
     val totalPagesRead: Int get() = totalHalamanDibaca
-    val streakDays: Int get() = streakHari
+    val streakDays: Int get() = readingStreak(streakHari, terakhirBaca, System.currentTimeMillis()).days
 
     companion object {
         // Mapping dokumen Firestore ke User dengan parsing angka dan timestamp secara aman.

@@ -30,6 +30,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 
 class PdfReaderActivity : AppCompatActivity() {
 
@@ -88,8 +89,7 @@ class PdfReaderActivity : AppCompatActivity() {
                 this,
                 intent.getStringExtra(EXTRA_BOOK_ID).orEmpty(),
                 if (intent.getBooleanExtra(EXTRA_IS_PREVIEW, false)) "preview" else "loan",
-                intent.getIntExtra(EXTRA_START_PAGE, 1),
-                intent.getStringExtra(EXTRA_LOAN_ID).orEmpty()
+                intent.getIntExtra(EXTRA_START_PAGE, 1)
             ))
             finish()
             return
@@ -583,17 +583,18 @@ class PdfReaderActivity : AppCompatActivity() {
         renderJob = lifecycleScope.launch {
             try {
                 val bitmap = pdfHelper.renderPage(targetPageIndex)
-                if (bitmap != null && !isFinishing && !isDestroyed) {
-                    binding.ivPdfPage.setImageBitmap(bitmap)
-                }
-            } catch (_: Exception) {}
+                if (bitmap == null || isFinishing || isDestroyed) return@launch
+                binding.ivPdfPage.setImageBitmap(bitmap)
+            } catch (_: Exception) { return@launch }
 
+            if (isPreview) return@launch
             // Sinkronisasi kemajuan baca ke Firebase jika membaca buku pinjaman
             val uid = authRepository.currentUser?.uid
             if (uid != null && loanId.isNotBlank()) {
-                try {
-                    loanRepository.updateReadingProgress(loanId, uid, displayPage, totalPages)
-                } catch (_: Exception) {}
+                if (loanRepository.updateReadingProgress(loanId, uid, displayPage, totalPages).isFailure &&
+                    isActive) {
+                    Toast.makeText(this@PdfReaderActivity, "Progres baca belum tersimpan.", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }

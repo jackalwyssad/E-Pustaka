@@ -1,5 +1,5 @@
 // Pembaca buku aman (FLAG_SECURE) yang memuat gambar halaman langsung dari server tanpa menyimpan PDF di perangkat.
-// Terhubung ke EpustakaApi (/reader/:bookId, /reader/:bookId/page/:n, /reader/:bookId/progress), LoanRepository, dan FirebaseAuth.
+// Terhubung ke EpustakaApi (/reader/:bookId, /reader/:bookId/page/:n, /reader/:bookId/progress) dan FirebaseAuth.
 package com.example.perpustakaan2.ui
 
 import com.example.perpustakaan2.util.Constants
@@ -20,6 +20,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -28,11 +29,12 @@ import androidx.lifecycle.lifecycleScope
 import com.example.perpustakaan2.R
 import com.example.perpustakaan2.data.repository.ApiError
 import com.example.perpustakaan2.data.repository.EpustakaApi
-import com.example.perpustakaan2.data.repository.LoanRepository
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,15 +48,18 @@ import org.json.JSONObject
 
 class SecureReaderActivity : AppCompatActivity() {
     companion object {
-        fun open(context: Context, book: String, access: String, start: Int = 0, loan: String = "") =
+        // Selesaikan halaman yang sudah tampil walaupun pembaca langsung ditutup.
+        private val saves = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private var persist: Job? = null
+
+        fun open(context: Context, book: String, access: String, start: Int = 0) =
             Intent(context, SecureReaderActivity::class.java)
-                .putExtra("book", book).putExtra("access", access).putExtra("page", start).putExtra("loan", loan)
+                .putExtra("book", book).putExtra("access", access).putExtra("page", start)
     }
 
     private val api = EpustakaApi()
     private val book by lazy { intent.getStringExtra("book").orEmpty() }
     private val access by lazy { intent.getStringExtra("access") ?: "preview" }
-    private val loan by lazy { intent.getStringExtra("loan").orEmpty() }
     private val readerPath by lazy { "/reader/$book" }
     private lateinit var image: ImageView
     private lateinit var progressBar: ProgressBar
@@ -64,10 +69,8 @@ class SecureReaderActivity : AppCompatActivity() {
     private lateinit var next: MaterialButton
     private var session: Job? = null
     private var request: Job? = null
-    private var persist: Job? = null
     private var pageNumber = 0
     private var maxPage = 0
-    private var totalPages = 0
     private var zoom = 1f
     private var endsElapsed = Long.MAX_VALUE
 
@@ -209,7 +212,6 @@ class SecureReaderActivity : AppCompatActivity() {
         require(book.matches(Regex("[\\w-]{1,120}"))) { "Identitas buku tidak valid." }
         val result = api.get("$readerPath?access=$access")
         maxPage = result.getInt("pages")
-        totalPages = result.getInt("totalPages")
         val remaining = result.optLong("endsAt") - result.getLong("serverNow")
         endsElapsed = if (access == "preview") Long.MAX_VALUE else SystemClock.elapsedRealtime() + remaining
         if (pageNumber == 0) pageNumber = result.optInt("savedPage").takeIf { it > 0 }
@@ -354,22 +356,25 @@ class SecureReaderActivity : AppCompatActivity() {
         }
     }
 
-    // Simpan halaman terakhir secara berurutan ke endpoint reader backend dan koleksi pinjaman lokal.
+    // Hanya halaman yang sudah ditampilkan, bukan cuplikan atau pramuat.
     private fun saveProgress(number: Int) {
         if (access == "preview") return
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        val app = applicationContext
+        val path = "$readerPath/progress?access=$access"
+        val client = api
         val earlier = persist
-        persist = lifecycleScope.launch {
+        persist = saves.launch {
             earlier?.join()
+            if (FirebaseAuth.getInstance().currentUser?.uid != uid) return@launch
             try {
-                api.post("$readerPath/progress?access=$access", JSONObject().put("page", number))
-                if (access == "loan" && loan.isNotBlank()) {
-                    LoanRepository().updateReadingProgress(loan, uid, number, totalPages)
-                }
+                client.post(path, JSONObject().put("page", number).put("progressVersion", 2))
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                // Gagal simpan progres tidak perlu mengganggu sesi baca yang sedang berjalan.
+                if (FirebaseAuth.getInstance().currentUser?.uid == uid) {
+                    Toast.makeText(app, "Progres baca belum tersimpan. Periksa koneksi.", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }

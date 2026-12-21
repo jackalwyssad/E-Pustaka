@@ -277,3 +277,9 @@ Masuk sebagai admin pada APK yang terhubung ke backend, lalu buka **Laporan & Pe
 Halaman detail buku yang sedang terbuka memperbarui durasi otomatis setelah pengaturan disimpan. Saat akun demo diganti, akun lama dan akun baru menerima sinyal perubahan melalui profil masing-masing di Firestore. Server menerapkan pengaturan ketika membuat pinjaman, termasuk klaim dan peminjaman otomatis dari antrean. Perpanjangan reguler demo menambah satu kali durasi awal pinjaman tersebut. Stok dan riwayat tetap tercatat seperti biasa.
 
 Setelah demo, matikan sakelar dan pilih **Simpan**. Pinjaman baru kembali ke 7 hari dan sesi kilat ke 2 jam. Mengubah pengaturan tidak menggeser jatuh tempo pinjaman yang sudah berjalan.
+
+## Streak membaca
+
+Satu halaman yang tampil dan berhasil disimpan dari pinjaman reguler, sesi kilat, atau Plus menghitung satu hari membaca. Cuplikan dan pramuat tidak dihitung. Server menghitung sekali per tanggal WIB pada saat menerima progres. Riwayat lama memakai angka dan waktu baca terakhir yang sudah tersimpan.
+
+Beranda dan profil memantau profil Firestore. Api merah berarti sudah membaca hari ini. Saat berganti hari, api kembali abu-abu dan jumlah hari kemarin masih bisa dilanjutkan. Jika satu hari penuh terlewat, tampilan menjadi nol. Progres berikutnya memulai streak satu hari. Ketuk indikator beranda untuk melihat status hari ini.

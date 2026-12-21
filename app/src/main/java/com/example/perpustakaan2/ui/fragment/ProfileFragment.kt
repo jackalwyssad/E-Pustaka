@@ -78,6 +78,10 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         setupListeners()
+        authRepository.currentUser?.let {
+            binding.layoutStreak.visibility = View.VISIBLE
+            observeStreak(it.uid, binding.ivStreak, binding.tvStreakStat, detailed = true)
+        }
         observeUserData()
     }
 
@@ -164,7 +168,6 @@ class ProfileFragment : Fragment() {
                     binding.menuAdmin.visibility = if (isAdmin) View.VISIBLE else View.GONE
                     binding.menuPlus.visibility = if (isAdmin) View.GONE else View.VISIBLE
 
-                    binding.tvStreakStat.text = "${user.streakHari} Hari"
                     binding.tvPagesRead.text = "${user.totalHalamanDibaca}"
                     binding.tvBooksFinished.text = "${user.totalBukuDibaca} Buku"
                 },

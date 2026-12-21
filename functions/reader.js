@@ -53,6 +53,14 @@ function rememberKey(set, key) {
   set.add(key);
 }
 
+const wibDay = time => Math.floor((time + 7 * 3_600_000) / DAY);
+
+export function nextStreak(lastRead, stored, now) {
+  const gap = wibDay(now) - wibDay(lastRead);
+  if (!lastRead || gap > 1) return 1;
+  return Math.max(1, Number(stored) || 0) + (gap === 1 ? 1 : 0);
+}
+
 // Validasi hak baca (preview 20%, plus, atau loan), simpan progres, atau kirim stream gambar halaman JPG.
 export async function readerRequest(db, openPage, req, res, path, user, mode = 'sandbox') {
   // Daftar maksimal 30 buku terakhir yang dibaca di mode Plus lengkap dengan sampul, penulis, dan total halaman.
@@ -111,6 +119,7 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
   // Mode cuplikan dibatasi 20% halaman awal; mode plus dan loan wajib login dengan masa akses aktif.
   const limit = access === 'preview' ? Math.max(1, Math.floor(total / 5)) : total;
   let endsAt = 0;
+  let activeLoan;
   if (access !== 'preview') {
     if (!user) return res.status(401).json({ message: 'Silakan masuk untuk membaca.' });
     if (access === 'plus') {
@@ -119,9 +128,13 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
     } else {
       const loans = await db.collection('loans').where('userId', '==', user.uid)
         .where('bookId', '==', bookId).get();
-      endsAt = Math.max(0, ...loans.docs.filter(loan =>
-        loan.get('secureReader') === true && LOAN_OPEN.includes(loan.get('status'))
-      ).map(loan => loan.get('tanggalJatuhTempo') || 0));
+      for (const loan of loans.docs) {
+        const due = loan.get('tanggalJatuhTempo') || 0;
+        if (loan.get('secureReader') === true && LOAN_OPEN.includes(loan.get('status')) && due > endsAt) {
+          activeLoan = loan.ref;
+          endsAt = due;
+        }
+      }
     }
     if (endsAt <= now) return res.status(403).json({ message: 'Akses baca sudah berakhir atau belum aktif.' });
   }
@@ -134,10 +147,35 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
   if (progress) {
     const current = req.body?.page;
     if (!ref || !Number.isInteger(current) || current < 1 || current > limit) return res.sendStatus(400);
-    await ref.set({
-      page: current, updatedAt: now, title: bookTitle, coverUrl, author, totalPages: total,
-      ...(access === 'plus' && { plusPage: current, plusUpdatedAt: now })
-    }, { merge: true });
+    // POST dikirim setelah halaman tampil. GET juga dipakai untuk pramuat sehingga tidak menghitung streak.
+    const profile = db.collection('users').doc(user.uid);
+    await db.runTransaction(async tx => {
+      const account = await tx.get(profile);
+      const loan = activeLoan && await tx.get(activeLoan);
+      if (loan && (!loan.exists || !LOAN_OPEN.includes(loan.get('status')) ||
+          loan.get('userId') !== user.uid || loan.get('bookId') !== bookId ||
+          loan.get('tanggalJatuhTempo') <= now)) {
+        throw Object.assign(new Error('Akses baca sudah berakhir.'), { status: 403 });
+      }
+      const last = Number(account.get('terakhirBaca')) || 0;
+      const stats = {};
+      if (last <= now) {
+        stats.streakHari = nextStreak(last, account.get('streakHari'), now);
+        stats.terakhirBaca = now;
+      }
+      // APK lama masih menaikkan total halaman pinjaman sendiri setelah POST.
+      if (access === 'plus' || req.body.progressVersion === 2) {
+        stats.totalHalamanDibaca = (Number(account.get('totalHalamanDibaca')) || 0) + 1;
+      }
+      if (Object.keys(stats).length) tx.set(profile, stats, { merge: true });
+      if (loan && (loan.get('terakhirDibaca') || 0) <= now) {
+        tx.update(activeLoan, { halamanTerakhir: current, terakhirDibaca: now, jumlahHalaman: total });
+      }
+      tx.set(ref, {
+        page: current, updatedAt: now, title: bookTitle, coverUrl, author, totalPages: total,
+        ...(access === 'plus' && { plusPage: current, plusUpdatedAt: now })
+      }, { merge: true });
+    });
     if (access === 'plus') rememberKey(recordedPlusBooks, `${user.uid}:${bookId}`);
     return res.json({ saved: true });
   }
@@ -162,7 +200,7 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
   }
   // Catat pembacaan unik harian (WIB) dan pastikan riwayat Plus langsung tercatat sejak halaman pertama dibuka.
   if (access === 'plus') {
-    const dayBucket = Math.floor((now + 7 * 3_600_000) / DAY);
+    const dayBucket = wibDay(now);
     const eventKey = `${user.uid}:${bookId}:${dayBucket}`;
     const writes = [];
     if (!recordedReadingEvents.has(eventKey)) {

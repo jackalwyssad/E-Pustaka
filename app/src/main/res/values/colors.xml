@@ -23,6 +23,7 @@
 
     <!-- Warm Accents -->
     <color name="streak_fire">#C0392B</color>
+    <color name="streak_inactive">#727272</color>
     <color name="streak_fire_light">#FEE2E2</color>
 
     <!-- Backgrounds & Surfaces (Rich Warm Cream Palette) -->

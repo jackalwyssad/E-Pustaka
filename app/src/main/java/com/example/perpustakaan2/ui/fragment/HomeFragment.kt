@@ -120,12 +120,12 @@ class HomeFragment : Fragment() {
     private fun observeData() {
         val currentUser = authRepository.currentUser
         if (currentUser != null) {
+            observeStreak(currentUser.uid, binding.ivStreak, binding.tvStreakDays)
             viewLifecycleOwner.lifecycleScope.launch {
                 val res = authRepository.getUserProfile(currentUser.uid)
                 res.fold(
                     onSuccess = { user ->
                         binding.tvGreeting.text = "Halo, ${user.nama.ifBlank { "Pembaca" }}"
-                        binding.tvStreakDays.text = "${user.streakHari} Hari"
                     },
                     onFailure = {
                         binding.tvGreeting.text = "Halo, ${currentUser.displayName ?: "Pembaca"}"

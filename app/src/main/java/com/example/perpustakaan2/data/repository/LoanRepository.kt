@@ -5,7 +5,11 @@ import com.example.perpustakaan2.data.model.Book
 import com.example.perpustakaan2.data.model.Loan
 import com.example.perpustakaan2.util.Constants
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -25,6 +29,16 @@ class LoanRepository(
     private val booksCollection = firestore.collection(Constants.COLLECTION_BOOKS)
     private val queueCollection = firestore.collection(Constants.COLLECTION_QUEUE)
     private val usersCollection = firestore.collection(Constants.COLLECTION_USERS)
+
+    // Profil hanya memberi sinyal perubahan. Durasi yang berlaku tetap berasal dari API.
+    internal fun demoRevisions(uid: String): Flow<String?> = usersCollection.document(uid)
+        .snapshots()
+        .map { it.get("loanDemoRevision") as? String }
+        .retryWhen { _, attempt ->
+            if (attempt == 0L) emit(null)
+            delay(5_000)
+            true
+        }
 
     // Proses pinjam reguler: lewat backend jika protectedBuild, atau cek kuota dan stok langsung di Firestore.
     suspend fun borrowBook(userId: String, book: Book, fromQueue: Boolean = false): Result<String> {

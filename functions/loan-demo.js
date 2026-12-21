@@ -1,4 +1,6 @@
 // Satu akun demo per perpustakaan. Pengaturan hanya ditulis melalui API admin.
+import { randomUUID } from 'node:crypto';
+
 const defaults = Object.freeze({ enabled: false, userId: '', regularSeconds: 60, quickSeconds: 30 });
 const validDuration = value => Number.isInteger(value) && value >= 10 && value <= 3600;
 const validUser = value => typeof value === 'string' && /^[\w-]{1,120}$/.test(value);
@@ -28,6 +30,7 @@ export async function saveDemo(db, adminId, input) {
   if (typeof input?.enabled !== 'boolean') fail('Status mode demo tidak valid.');
   const ref = settingsRef(db);
   return db.runTransaction(async tx => {
+    const previous = await loadDemo(db, tx);
     let next;
     if (input.enabled) {
       if (!validUser(input.userId)) fail('Pilih akun demo.');
@@ -39,8 +42,16 @@ export async function saveDemo(db, adminId, input) {
       }
       next = normalize(input);
     } else {
-      next = { ...await loadDemo(db, tx), enabled: false };
+      next = { ...previous, enabled: false };
     }
+    // Beri tahu akun lama juga ketika demo dinonaktifkan atau dipindahkan.
+    // Sinyal dan pengaturan harus terlihat bersama, tanpa menyalin data admin ke profil.
+    const users = db.collection('users');
+    if (previous.enabled && (!next.enabled || previous.userId !== next.userId)) {
+      const oldUser = users.doc(previous.userId);
+      if ((await tx.get(oldUser)).exists) tx.update(oldUser, { loanDemoRevision: randomUUID() });
+    }
+    if (next.enabled) tx.update(users.doc(next.userId), { loanDemoRevision: randomUUID() });
     tx.set(ref, { ...next, updatedBy: adminId, updatedAt: Date.now() });
     return next;
   });

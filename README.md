@@ -274,6 +274,6 @@ Build debug tanpa URL backend tetap mengikuti `Constants.kt` dan `LoanRepository
 
 Masuk sebagai admin pada APK yang terhubung ke backend, lalu buka **Laporan & Pengaturan > Mode Demo Peminjaman**. Aktifkan sakelar, pilih satu akun, masukkan durasi reguler dan sesi kilat dalam detik, lalu pilih **Simpan**. Durasi awalnya 60 dan 30 detik. Rentang masing-masing 10 sampai 3.600 detik.
 
-Buka kembali detail buku pada akun pilihan untuk melihat durasi. Server menerapkan pengaturan ketika membuat pinjaman, termasuk klaim dan peminjaman otomatis dari antrean. Perpanjangan reguler demo menambah satu kali durasi awal pinjaman tersebut. Stok dan riwayat tetap tercatat seperti biasa.
+Halaman detail buku yang sedang terbuka memperbarui durasi otomatis setelah pengaturan disimpan. Saat akun demo diganti, akun lama dan akun baru menerima sinyal perubahan melalui profil masing-masing di Firestore. Server menerapkan pengaturan ketika membuat pinjaman, termasuk klaim dan peminjaman otomatis dari antrean. Perpanjangan reguler demo menambah satu kali durasi awal pinjaman tersebut. Stok dan riwayat tetap tercatat seperti biasa.
 
 Setelah demo, matikan sakelar dan pilih **Simpan**. Pinjaman baru kembali ke 7 hari dan sesi kilat ke 2 jam. Mengubah pengaturan tidak menggeser jatuh tempo pinjaman yang sudah berjalan.

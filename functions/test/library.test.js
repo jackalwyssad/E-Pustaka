@@ -201,3 +201,39 @@ test('pemanggil tidak dapat memaksakan durasi sendiri melalui permintaan pinjam'
   assert.equal(loan.demoSeconds, undefined);
   assert.equal(loan.tanggalJatuhTempo - loan.tanggalPinjam, 7 * DAY);
 });
+
+test('perubahan demo memberi sinyal hanya pada profil yang terdampak', async () => {
+  const db = library();
+  for (const uid of ['a', 'b', 'c']) db.values.set('users/' + uid, { nama: uid });
+  const revision = uid => db.values.get('users/' + uid).loanDemoRevision;
+  const set = (userId, regularSeconds) => saveDemo(db, 'admin', {
+    enabled: true, userId, regularSeconds, quickSeconds: 30
+  });
+  await set('a', 60);
+  const first = revision('a');
+  assert.ok(first);
+  assert.equal(revision('b'), undefined);
+  await set('a', 90);
+  const edited = revision('a');
+  assert.notEqual(first, edited);
+  await assert.rejects(set('missing', 45), { status: 400 });
+  assert.equal(revision('a'), edited);
+  await set('b', 45);
+  const moved = revision('a');
+  assert.ok(moved && moved !== edited);
+  const second = revision('b');
+  assert.ok(second);
+  await saveDemo(db, 'admin', { enabled: false });
+  assert.notEqual(revision('b'), second);
+  assert.deepEqual(db.values.get('users/a'), { nama: 'a', loanDemoRevision: moved });
+  assert.deepEqual(db.values.get('users/c'), { nama: 'c' });
+});
+
+test('memindahkan demo tidak membuat ulang profil lama yang sudah dihapus', async () => {
+  const db = library();
+  await enableDemo(db, 'a');
+  db.values.delete('users/a');
+  await enableDemo(db, 'b');
+  assert.equal(db.values.has('users/a'), false);
+  assert.ok(db.values.get('users/b').loanDemoRevision);
+});

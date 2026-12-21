@@ -1,6 +1,5 @@
 package com.example.perpustakaan2.ui
 
-import com.example.perpustakaan2.data.model.durationText
 import com.example.perpustakaan2.data.model.extensionText
 import android.content.Intent
 import android.os.Bundle
@@ -9,7 +8,9 @@ import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import coil.load
 import com.example.perpustakaan2.R
@@ -20,7 +21,10 @@ import com.example.perpustakaan2.data.model.QueueEntry
 import com.example.perpustakaan2.data.model.Review
 import com.example.perpustakaan2.data.repository.AuthRepository
 import com.example.perpustakaan2.data.repository.BookRepository
+import com.example.perpustakaan2.data.repository.EpustakaApi
 import com.example.perpustakaan2.data.repository.LoanRepository
+import com.example.perpustakaan2.data.repository.LoanDurations
+import com.example.perpustakaan2.data.repository.observeDurations
 import com.example.perpustakaan2.data.repository.QueueRepository
 import com.example.perpustakaan2.databinding.ActivityBookDetailBinding
 import com.example.perpustakaan2.databinding.DialogReviewBinding
@@ -50,8 +54,7 @@ class BookDetailActivity : AppCompatActivity() {
 
     private var bookId: String = ""
     private var currentBook: Book? = null
-    private var regularLabel = ""
-    private var quickLabel = ""
+    private var durations = LoanDurations()
     private var activeLoan: Loan? = null
     private var activeQueue: QueueEntry? = null
     private var isFavorite: Boolean = false
@@ -401,6 +404,20 @@ class BookDetailActivity : AppCompatActivity() {
         }
 
         if (currentUid != null) {
+            if (EpustakaApi.configured) lifecycleScope.launch {
+                val api = EpustakaApi()
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    observeDurations(loanRepository.demoRevisions(currentUid), load = {
+                        val settings = api.get("/library/durations")
+                        if (settings.getBoolean("demo")) {
+                            LoanDurations.demo(settings.getInt("regularSeconds"), settings.getInt("quickSeconds"))
+                        } else LoanDurations.normal
+                    }) { updated ->
+                        durations = updated
+                        updateLoanAndQueueUI()
+                    }
+                }
+            }
             lifecycleScope.launch {
                 loanRepository.getActiveLoansFlow(currentUid).collectLatest { loans ->
                     activeLoan = loans.find { it.bookId == bookId }
@@ -553,7 +570,7 @@ class BookDetailActivity : AppCompatActivity() {
         binding.btnQuickSession.visibility = View.VISIBLE
 
         if (book.stokTersedia > 0) {
-            binding.btnBorrowBook.text = "Pinjam Buku$regularLabel"
+            binding.btnBorrowBook.text = "Pinjam Buku${durations.regularLabel}"
             binding.btnBorrowBook.setBackgroundColor(getColor(R.color.primary))
             binding.tvQueueNotice.visibility = View.GONE
         } else {
@@ -565,7 +582,7 @@ class BookDetailActivity : AppCompatActivity() {
 
         if (book.stokSesiKilat > 0) {
             binding.btnQuickSession.visibility = View.VISIBLE
-            binding.btnQuickSession.text = "Baca Kilat$quickLabel"
+            binding.btnQuickSession.text = "Baca Kilat${durations.quickLabel}"
             binding.tvKilatNotice.visibility = View.GONE
         } else {
             binding.btnQuickSession.visibility = View.VISIBLE
@@ -694,22 +711,8 @@ class BookDetailActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshBook()
-        if (com.example.perpustakaan2.data.repository.EpustakaApi.configured && authRepository.currentUser != null) {
-            val api = com.example.perpustakaan2.data.repository.EpustakaApi()
-            lifecycleScope.launch {
-                try {
-                    val settings = api.get("/library/durations")
-                    val demo = settings.getBoolean("demo")
-                    regularLabel = if (demo) " (${durationText(settings.getInt("regularSeconds"))})" else " (7 hari)"
-                    quickLabel = if (demo) " (${durationText(settings.getInt("quickSeconds"))})" else " (2 jam)"
-                } catch (error: kotlinx.coroutines.CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    regularLabel = ""
-                    quickLabel = ""
-                }
-                updateLoanAndQueueUI()
-            }
+        if (EpustakaApi.configured && authRepository.currentUser != null) {
+            val api = EpustakaApi()
             lifecycleScope.launch {
                 try {
                     val plus = api.get("/plus")

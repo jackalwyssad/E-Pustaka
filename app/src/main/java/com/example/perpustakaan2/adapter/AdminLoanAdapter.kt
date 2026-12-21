@@ -4,6 +4,7 @@ package com.example.perpustakaan2.adapter
 // Dipakai di AdminLoansActivity dengan layout item_admin_loan dan model Loan.
 // Menampilkan nama peminjam, sisa waktu pinjam, progres baca, serta tombol paksa kembalikan.
 
+import com.example.perpustakaan2.data.model.demoLabel
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -51,6 +52,7 @@ class AdminLoanAdapter(
             binding.tvAdminLoanBorrower.text = "Peminjam: $borrower"
 
             binding.tvAdminLoanType.text = when {
+                loan.demoSeconds > 0 -> loan.demoLabel
                 loan.tipe == Constants.TIPE_KILAT -> "Sesi Kilat 2 Jam"
                 loan.status == Constants.STATUS_DIPERPANJANG -> "Diperpanjang"
                 else -> "Reguler 7 Hari"

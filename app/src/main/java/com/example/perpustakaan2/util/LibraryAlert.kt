@@ -12,7 +12,7 @@ internal data class LibraryAlert(
         return when (event) {
             "test" -> "Uji notifikasi E-Pustaka" to "Pesan uji diterima. Tidak ada perubahan pada pinjaman."
             "borrowed" -> "$name berhasil" to "$quoted sudah ada di Rak Buku."
-            "extended" -> "Peminjaman diperpanjang" to "Masa pinjam $quoted bertambah 3 hari."
+            "extended" -> "Peminjaman diperpanjang" to "Masa pinjam $quoted sudah diperpanjang."
             "auto" -> "Antrean otomatis dipinjam" to "$quoted sudah masuk ke Rak Buku."
             "available" -> "Buku antrean tersedia" to "$quoted sudah bisa kamu klaim."
             "queued" -> "Masuk antrean" to "Kamu masuk antrean untuk $quoted."

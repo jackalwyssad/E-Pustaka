@@ -1,5 +1,6 @@
 // Logika transaksi peminjaman buku, sesi kilat, perpanjangan, pengembalian, dan antrean di Firestore.
 // Dipanggil oleh POST /library/action di http-api.js serta cron settleOverdueLoans di index.js dan local-server.js.
+import { demoFor, loadDemo } from './loan-demo.js';
 import { DAY, LOAN_OPEN } from './domain.js';
 
 const OPEN_QUEUE = ['menunggu', 'tersedia'];
@@ -88,13 +89,14 @@ export async function libraryAction(db, user, input) {
     const sameType = waiting.filter(doc => typeOf(doc.data()) === type);
     const count = waiting.length;
 
-    // Perpanjangan hanya berlaku 1 kali (3 hari) untuk pinjaman reguler aktif tanpa antrean menunggu.
+    // Perpanjangan hanya berlaku 1 kali untuk pinjaman reguler aktif tanpa antrean menunggu.
     if (action === 'extend') {
       if (type !== 'pinjam' || loan.get('status') !== 'aktif' || !active(loan.data(), now)) {
         fail('Hanya pinjaman reguler aktif yang bisa diperpanjang satu kali.');
       }
       if (sameType.some(doc => doc.get('status') === 'menunggu')) fail('Buku ini masih memiliki antrean.');
-      const tanggalJatuhTempo = loan.get('tanggalJatuhTempo') + 3 * DAY;
+      const extra = loan.get('demoSeconds') ? loan.get('demoSeconds') * 1000 : 3 * DAY;
+      const tanggalJatuhTempo = loan.get('tanggalJatuhTempo') + extra;
       tx.update(loan.ref, { tanggalJatuhTempo, status: 'diperpanjang', extendedAt: now });
       alert(tx, db, 'extended', loan.id, { ...loan.data(), tanggalJatuhTempo }, now);
       return { ok: true };
@@ -144,7 +146,7 @@ export async function libraryAction(db, user, input) {
         const borrower = await readBorrower(db, tx, loans, candidateUid, now);
         if (canBorrow(borrower.existing, bookId, type)) {
           next = candidate;
-          writeLoan(tx, db, borrower.guard, book, candidateUid, type, now, candidate.id);
+          await writeLoan(tx, db, borrower.guard, book, candidateUid, type, now, candidate.id);
           tx.update(candidate.ref, { status: 'dipinjam', tanggalDipinjamOtomatis: now });
           break;
         }
@@ -163,7 +165,7 @@ export async function libraryAction(db, user, input) {
     if (!canBorrow(existing, bookId, type)) fail('Buku ini sudah aktif atau batas pinjaman tercapai.');
     if (action === 'claim' && entry.get('status') !== 'tersedia') fail('Giliran Anda belum tersedia.');
     if (action === 'borrow' && stock <= 0) fail('Stok habis. Silakan masuk antrean.');
-    const newLoan = writeLoan(tx, db, guard, book, uid, type, now);
+    const newLoan = await writeLoan(tx, db, guard, book, uid, type, now);
     const ownWaiting = action === 'claim' ? [entry] : sameType.filter(doc => doc.get('userId') === uid);
     let released = 0;
     for (const doc of ownWaiting) {
@@ -197,13 +199,17 @@ function canBorrow(existing, bookId, type) {
     (type === 'kilat' || existing.filter(data => typeOf(data) === 'pinjam').length < 3);
 }
 
-// Buat dokumen pinjaman baru (2 jam untuk sesi kilat, 7 hari untuk pinjaman reguler) dan perbarui lock.
-function writeLoan(tx, db, guard, book, uid, type, now, queueId = null) {
+// Baca setelan dalam transaksi yang sama untuk pinjaman langsung, klaim, dan antrean otomatis.
+async function writeLoan(tx, db, guard, book, uid, type, now, queueId = null) {
+  const demo = demoFor(await loadDemo(db, tx), uid);
+  const demoSeconds = type === 'kilat' ? demo?.quickSeconds : demo?.regularSeconds;
+  const duration = demoSeconds ? demoSeconds * 1000 : (type === 'kilat' ? 2 * 3_600_000 : 7 * DAY);
   const newLoan = db.collection('loans').doc();
   const profile = book.data();
   const record = {
     id: newLoan.id, userId: uid, bookId: book.id, judulBuku: profile.judul || '', urlSampul: profile.urlSampul || '',
-    tipe: type, tanggalPinjam: now, tanggalJatuhTempo: now + (type === 'kilat' ? 2 * 3_600_000 : 7 * DAY),
+    tipe: type, tanggalPinjam: now, tanggalJatuhTempo: now + duration,
+    ...(demoSeconds && { demoSeconds }),
     terakhirDibaca: now, halamanTerakhir: 1, jumlahHalaman: profile.jumlahHalaman || 0,
     status: 'aktif', secureReader: true, ...(queueId && { autoQueueId: queueId })
   };

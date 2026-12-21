@@ -265,7 +265,15 @@ Pada build dengan `epustakaApiUrl`, server Express di Railway menetapkan durasi 
 1. Gunakan proyek Firebase yang sama untuk `google-services.json` dan akun layanan backend. Aktifkan Firebase Cloud Messaging API (v1) dan pastikan akun layanan dapat mengirim pesan. Pertahankan akses koleksi perangkat dan pesan hanya untuk backend.
 2. Setelah deploy, periksa `GET /health`. Header `X-Library-Scheduler` bernilai `ready` setelah kedua listener menerima snapshot awal. Status ini tidak menguji penerimaan di HP.
 3. Instal APK baru, masuk sebagai anggota dan izinkan notifikasi. Aplikasi mendaftarkan token lewat `POST /library/device`. Pengingat reguler dikirim 24 jam sebelum jatuh tempo dan pengingat kilat 15 menit sebelumnya. Untuk durasi singkat, pengingat paling awal muncul di pertengahan masa pinjam.
-4. Untuk uji tanpa mengganggu koleksi asli, gunakan proyek pengujian dan buku dengan satu slot. Pinjam sebagai A dan antre sebagai B. Pada dokumen pinjaman uji yang baru dibuat, setel `tanggalJatuhTempo` ke `tanggalPinjam + 60000` dalam milidetik. Tutup aplikasi seperti biasa dan kunci HP. Periksa pengingat, pengembalian otomatis, serta buku yang masuk ke rak B. Ulangi tanpa antrean untuk memastikan stok kembali. Hindari Paksa Berhenti.
+4. Untuk uji tanpa mengganggu koleksi asli, gunakan proyek pengujian dan buku dengan satu slot. Aktifkan Mode Demo Peminjaman untuk akun A. Pinjam sebagai A dan antre sebagai B. Tutup aplikasi seperti biasa dan kunci HP. Periksa pengingat, pengembalian otomatis, serta buku yang masuk ke rak B. Ulangi tanpa antrean untuk memastikan stok kembali. Hindari Paksa Berhenti.
 5. Jika menggunakan opsi Cloud Functions, sertakan `functions:sendLibraryAlert` dan fungsi rekonsiliasi saat deploy. Jalur ini menggunakan jadwal rekonsiliasi 5 menit untuk tenggat. Timer per pinjaman tersedia di server Express.
 
 Build debug tanpa URL backend tetap mengikuti `Constants.kt` dan `LoanRepository.kt`. Mode tersebut tidak mendaftarkan perangkat ke FCM E-Pustaka.
+
+## Mode Demo Peminjaman
+
+Masuk sebagai admin pada APK yang terhubung ke backend, lalu buka **Laporan & Pengaturan > Mode Demo Peminjaman**. Aktifkan sakelar, pilih satu akun, masukkan durasi reguler dan sesi kilat dalam detik, lalu pilih **Simpan**. Durasi awalnya 60 dan 30 detik. Rentang masing-masing 10 sampai 3.600 detik.
+
+Buka kembali detail buku pada akun pilihan untuk melihat durasi. Server menerapkan pengaturan ketika membuat pinjaman, termasuk klaim dan peminjaman otomatis dari antrean. Perpanjangan reguler demo menambah satu kali durasi awal pinjaman tersebut. Stok dan riwayat tetap tercatat seperti biasa.
+
+Setelah demo, matikan sakelar dan pilih **Simpan**. Pinjaman baru kembali ke 7 hari dan sesi kilat ke 2 jam. Mengubah pengaturan tidak menggeser jatuh tempo pinjaman yang sudah berjalan.

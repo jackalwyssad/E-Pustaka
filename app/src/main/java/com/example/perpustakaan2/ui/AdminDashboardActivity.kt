@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.perpustakaan2.R
 import com.example.perpustakaan2.adapter.AdminBookAdapter
 import com.example.perpustakaan2.data.model.Book
+import com.example.perpustakaan2.data.model.User
 import com.example.perpustakaan2.data.repository.AuthRepository
 import com.example.perpustakaan2.data.repository.BookRepository
 import com.example.perpustakaan2.data.repository.CategoryRepository
@@ -50,6 +51,7 @@ class AdminDashboardActivity : AppCompatActivity() {
     private val loanRepository = LoanRepository()
     private val authRepository = AuthRepository()
 
+    private var demoUsers: List<User> = emptyList()
     private lateinit var adminBookAdapter: AdminBookAdapter
 
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).roundToInt()
@@ -63,6 +65,36 @@ class AdminDashboardActivity : AppCompatActivity() {
         setupRecyclerView()
         setupListeners()
         observeData()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (EpustakaApi.configured) loadLoanDemo(openDialog = false)
+    }
+
+    private fun loadLoanDemo(openDialog: Boolean) {
+        if (!binding.btnLoanDemo.isEnabled) return
+        binding.btnLoanDemo.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                val settings = EpustakaApi().get("/admin/library/demo")
+                showDemoState(settings)
+                if (openDialog && !isFinishing) showLoanDemoDialog(settings, demoUsers, ::showDemoState)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                binding.btnLoanDemo.text = "Mode Demo Peminjaman"
+                if (openDialog) Toast.makeText(this@AdminDashboardActivity,
+                    Constants.translateError(error, "Pengaturan demo gagal dimuat."), Toast.LENGTH_LONG).show()
+            } finally {
+                binding.btnLoanDemo.isEnabled = true
+            }
+        }
+    }
+
+    private fun showDemoState(settings: JSONObject) {
+        binding.btnLoanDemo.text = if (settings.getBoolean("enabled")) "Mode Demo Peminjaman (Aktif)"
+            else "Mode Demo Peminjaman (Nonaktif)"
     }
 
     private fun setupToolbar() {
@@ -119,6 +151,7 @@ class AdminDashboardActivity : AppCompatActivity() {
         binding.btnAdminReports.setOnClickListener {
             startActivity(Intent(this, AdminReportsActivity::class.java))
         }
+        binding.btnLoanDemo.setOnClickListener { loadLoanDemo(openDialog = true) }
         binding.btnPlusPrice.setOnClickListener { loadPlusPrice() }
         binding.btnChangeAdminPassword.visibility = if (EpustakaApi.protectedBuild) View.VISIBLE else View.GONE
         binding.btnChangeAdminPassword.setOnClickListener { showChangePasswordDialog() }
@@ -339,6 +372,7 @@ class AdminDashboardActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             userRepository.getAllUsersFlow().collectLatest { users ->
+                demoUsers = users
                 binding.tvAdminTotalUsers.text = "${users.size}"
             }
         }

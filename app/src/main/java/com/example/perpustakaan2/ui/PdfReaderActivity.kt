@@ -197,7 +197,7 @@ class PdfReaderActivity : AppCompatActivity() {
         updateBookmarkIcon()
     }
 
-    // Jalankan hitung mundur sesi baca kilat 2 jam dan kembalikan buku otomatis saat waktu habis.
+    // Jalankan hitung mundur sesi baca kilat dan kembalikan buku otomatis saat waktu habis.
     private fun setupKilatTimer() {
         if (!isKilat || dueDate <= 0L) return
 
@@ -207,7 +207,7 @@ class PdfReaderActivity : AppCompatActivity() {
         if (remaining <= 0) {
             AlertDialog.Builder(this)
                 .setTitle("Waktu Sesi Kilat Habis")
-                .setMessage("Waktu Sesi Baca Kilat (2 Jam) telah berakhir. Buku telah otomatis dikembalikan.")
+                .setMessage("Waktu Sesi Baca Kilat telah berakhir. Buku telah otomatis dikembalikan.")
                 .setPositiveButton("OK") { _, _ ->
                     lifecycleScope.launch {
                         if (loanId.isNotBlank()) loanRepository.returnIfDue(loanId)
@@ -233,7 +233,7 @@ class PdfReaderActivity : AppCompatActivity() {
                 if (!isFinishing && !isDestroyed) {
                     AlertDialog.Builder(this@PdfReaderActivity)
                         .setTitle("Waktu Sesi Kilat Habis")
-                        .setMessage("Waktu Sesi Baca Kilat 2 jam Anda telah berakhir. Buku telah otomatis dikembalikan.")
+                        .setMessage("Waktu Sesi Baca Kilat Anda telah berakhir. Buku telah otomatis dikembalikan.")
                         .setPositiveButton("OK") { _, _ ->
                             lifecycleScope.launch {
                                 if (loanId.isNotBlank()) loanRepository.returnIfDue(loanId)

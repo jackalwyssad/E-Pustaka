@@ -22,7 +22,8 @@ data class Loan(
     val urlPdf: String = "",
     val tanggalKembali: Long = 0L,
     val extendedAt: Long = 0L,
-    val autoQueueId: String = ""
+    val autoQueueId: String = "",
+    val demoSeconds: Int = 0
 ) {
     // Alias berbahasa Inggris untuk properti utama pinjaman.
     val bookTitle: String get() = judulBuku
@@ -68,7 +69,8 @@ data class Loan(
                 urlPdf = data["urlPdf"]?.toString() ?: "",
                 tanggalKembali = toLongSafe(data["tanggalKembali"], 0L),
                 extendedAt = toLongSafe(data["extendedAt"], 0L),
-                autoQueueId = data["autoQueueId"]?.toString().orEmpty()
+                autoQueueId = data["autoQueueId"]?.toString().orEmpty(),
+                demoSeconds = toIntSafe(data["demoSeconds"], 0)
             )
         }
     }

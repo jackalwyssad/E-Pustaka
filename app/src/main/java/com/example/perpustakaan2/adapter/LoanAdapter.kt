@@ -4,6 +4,8 @@ package com.example.perpustakaan2.adapter
 // Dipakai di BookshelfFragment (mode aktif) dan ReadingHistoryActivity (isHistoryMode = true)
 // dengan layout item_loan serta model Loan.
 
+import com.example.perpustakaan2.data.model.demoLabel
+import com.example.perpustakaan2.data.model.extensionText
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -81,6 +83,8 @@ class LoanAdapter(
                     }
                     binding.btnReturnLoan.text = "Kembalikan"
                 }
+                if (loan.demoSeconds > 0) binding.tvLoanStatus.text = loan.demoLabel
+                binding.btnExtendLoan.text = "Perpanjang +${loan.extensionText}"
                 countdown?.bind(loan.tanggalJatuhTempo)
                 binding.tvReadingProgress.text = "Progres: Halaman ${loan.halamanTerakhir} dari ${if (loan.jumlahHalaman > 0) loan.jumlahHalaman else '?'}"
                 binding.btnReturnLoan.visibility = android.view.View.VISIBLE

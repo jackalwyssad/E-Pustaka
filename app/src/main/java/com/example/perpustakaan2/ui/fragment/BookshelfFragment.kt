@@ -1,5 +1,6 @@
 package com.example.perpustakaan2.ui.fragment
 
+import com.example.perpustakaan2.data.model.extensionText
 import com.example.perpustakaan2.util.Constants
 import android.content.Intent
 import android.os.Bundle
@@ -274,17 +275,17 @@ class BookshelfFragment : Fragment() {
             .show()
     }
 
-    // Konfirmasi perpanjangan masa pinjam 3 hari (hanya bisa 1 kali jika tanpa antrean).
+    // Konfirmasi perpanjangan masa pinjam (hanya bisa 1 kali jika tanpa antrean).
     private fun showExtendDialog(loan: Loan) {
         AlertDialog.Builder(requireContext())
             .setTitle("Perpanjang Pinjaman")
-            .setMessage("Perpanjang masa pinjam buku \"${loan.judulBuku}\" selama 3 hari? (Hanya dapat dilakukan 1 kali jika tidak ada antrian)")
-            .setPositiveButton("Perpanjang +3 Hari") { _, _ ->
+            .setMessage("Perpanjang masa pinjam buku \"${loan.judulBuku}\" selama ${loan.extensionText}? (Hanya dapat dilakukan 1 kali jika tidak ada antrian)")
+            .setPositiveButton("Perpanjang +${loan.extensionText}") { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch {
                     val result = loanRepository.extendLoan(loan.id)
                     result.fold(
                         onSuccess = {
-                            Toast.makeText(requireContext(), "Pinjaman berhasil diperpanjang 3 hari", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(requireContext(), "Pinjaman berhasil diperpanjang ${loan.extensionText}", Toast.LENGTH_SHORT).show()
                         },
                         onFailure = { e ->
                             Toast.makeText(requireContext(), Constants.translateError(e, "Pinjaman gagal diperpanjang. Coba lagi."), Toast.LENGTH_LONG).show()

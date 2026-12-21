@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryDb } from './memory-db.js';
+import { saveDemo } from '../loan-demo.js';
 import { DAY } from '../domain.js';
 import { libraryAction, processLoanDeadline, reminderAt } from '../library.js';
 import { deliverAlert, registerDevice } from '../library-push.js';
@@ -134,4 +135,69 @@ test('pengembalian otomatis tanpa antrean memulihkan stok tepat sekali walau HP 
   await libraryAction(db, { uid: 'reader' }, { action: 'expire', loanId: loan.id });
   assert.equal(db.values.get('books/b').stokTersedia, 1);
   assert.deepEqual(events(db).map(m => m.event), ['borrowed', 'expired']);
+});
+
+async function enableDemo(db, userId = 'reader') {
+  db.values.set('users/' + userId, { nama: 'Demo' });
+  await saveDemo(db, 'admin', { enabled: true, userId, regularSeconds: 60, quickSeconds: 30 });
+}
+
+test('demo hanya memengaruhi pinjaman baru akun pilihan dan durasi perpanjangan mengikuti pinjaman', async () => {
+  const db = library();
+  const old = await getLoan(db);
+  const before = (await old.get()).data();
+  await enableDemo(db);
+  assert.deepEqual((await old.get()).data(), before);
+  await libraryAction(db, { uid: 'reader' }, { action: 'return', loanId: old.id });
+  const ref = await getLoan(db);
+  const loan = (await ref.get()).data();
+  assert.equal(loan.demoSeconds, 60);
+  assert.equal(loan.tanggalJatuhTempo - loan.tanggalPinjam, 60_000);
+  assert.equal(nextLoanTime(loan), loan.tanggalPinjam + 30_000);
+  await saveDemo(db, 'admin', { enabled: false });
+  await libraryAction(db, { uid: 'reader' }, { action: 'extend', loanId: ref.id });
+  assert.equal((await ref.get()).get('tanggalJatuhTempo'), loan.tanggalJatuhTempo + 60_000);
+  await libraryAction(db, { uid: 'reader' }, { action: 'return', loanId: ref.id });
+  const normal = (await (await getLoan(db)).get()).data();
+  assert.equal(normal.tanggalJatuhTempo - normal.tanggalPinjam, 7 * DAY);
+});
+
+test('kilat demo berakhir otomatis dan memberikan slot normal kepada akun lain', async () => {
+  const db = library();
+  await enableDemo(db);
+  const ref = await getLoan(db, 'kilat');
+  const loan = (await ref.get()).data();
+  assert.equal(loan.tanggalJatuhTempo - loan.tanggalPinjam, 30_000);
+  assert.equal(nextLoanTime(loan), loan.tanggalPinjam + 15_000);
+  await libraryAction(db, { uid: 'next' }, { action: 'join', bookId: 'b', tipe: 'kilat' });
+  await ref.update({ tanggalJatuhTempo: Date.now() - 1 });
+  await processLoanDeadline(db, ref);
+  const next = db.values.get('loans/' + events(db).find(e => e.event === 'auto').id);
+  assert.equal(next.userId, 'next');
+  assert.equal(next.tanggalJatuhTempo - next.tanggalPinjam, 7_200_000);
+  assert.equal(next.demoSeconds, undefined);
+  assert.equal(events(db).at(-1).event, 'expired');
+});
+
+test('klaim dan peminjaman otomatis membaca durasi saat giliran mulai', async () => {
+  const db = library();
+  await libraryAction(db, { uid: 'reader' }, { action: 'join', bookId: 'b' });
+  await enableDemo(db);
+  const { loanId } = await libraryAction(db, { uid: 'reader' }, { action: 'claim', queueId: events(db)[0].id });
+  assert.equal(db.values.get('loans/' + loanId).demoSeconds, 60);
+  await libraryAction(db, { uid: 'next' }, { action: 'join', bookId: 'b' });
+  await enableDemo(db, 'next');
+  await libraryAction(db, { uid: 'reader' }, { action: 'return', loanId });
+  const next = db.values.get('loans/' + events(db).find(e => e.event === 'auto').id);
+  assert.equal(next.demoSeconds, 60);
+  assert.equal(next.userId, 'next');
+});
+
+test('pemanggil tidak dapat memaksakan durasi sendiri melalui permintaan pinjam', async () => {
+  const db = library();
+  await enableDemo(db, 'other');
+  const { loanId } = await libraryAction(db, { uid: 'reader' }, { action: 'borrow', bookId: 'b', demoSeconds: 10 });
+  const loan = db.values.get('loans/' + loanId);
+  assert.equal(loan.demoSeconds, undefined);
+  assert.equal(loan.tanggalJatuhTempo - loan.tanggalPinjam, 7 * DAY);
 });

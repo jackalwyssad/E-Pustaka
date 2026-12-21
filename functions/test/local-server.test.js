@@ -108,3 +108,36 @@ test('pendaftaran notifikasi hanya untuk akun yang terautentikasi dan logout mel
   assert.equal((await register('reader', false)).status, 200);
   assert.equal(db.values.size, 0);
 });
+
+test('hanya admin dapat mengatur demo, pembaca hanya melihat durasinya sendiri', async t => {
+  const db = new MemoryDb();
+  db.values.set('users/reader', { nama: 'Demo' });
+  const app = createLocalApp(createApiHandler({
+    db, verifyIdToken: async uid => ({ uid, admin: uid === 'admin' }), createPayments: () => ({})
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await new Promise(resolve => server.once('listening', resolve));
+  const request = (uid, body, path = '/admin/library/demo') => fetch('http://127.0.0.1:' + server.address().port + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', ...(uid && { Authorization: 'Bearer ' + uid }) },
+    body: JSON.stringify(body)
+  });
+  const active = { enabled: true, userId: 'reader', regularSeconds: 90, quickSeconds: 15 };
+  assert.equal((await request(null)).status, 401);
+  assert.equal((await request('reader')).status, 403);
+  assert.equal((await request('reader', active)).status, 403);
+  for (const invalid of [{ enabled: 'true' }, { userId: 'missing' }, { regularSeconds: 0 },
+    { quickSeconds: 3601 }, { regularSeconds: 12.1 }]) {
+    assert.equal((await request('admin', { ...active, ...invalid })).status, 400);
+  }
+  assert.deepEqual(await (await request('admin')).json(),
+    { enabled: false, userId: '', regularSeconds: 60, quickSeconds: 30 });
+  assert.deepEqual(await (await request('admin', active)).json(), active);
+  assert.deepEqual(await (await request('admin')).json(), active);
+  const durations = async uid => (await request(uid, undefined, '/library/durations')).json();
+  assert.deepEqual(await durations('reader'), { demo: true, regularSeconds: 90, quickSeconds: 15 });
+  assert.deepEqual(await durations('other'), { demo: false });
+  assert.deepEqual(await (await request('admin', { enabled: false })).json(), { ...active, enabled: false });
+  assert.deepEqual(await durations('reader'), { demo: false });
+});

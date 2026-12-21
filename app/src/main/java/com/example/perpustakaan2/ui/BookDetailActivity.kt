@@ -1,5 +1,7 @@
 package com.example.perpustakaan2.ui
 
+import com.example.perpustakaan2.data.model.durationText
+import com.example.perpustakaan2.data.model.extensionText
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -48,6 +50,8 @@ class BookDetailActivity : AppCompatActivity() {
 
     private var bookId: String = ""
     private var currentBook: Book? = null
+    private var regularLabel = ""
+    private var quickLabel = ""
     private var activeLoan: Loan? = null
     private var activeQueue: QueueEntry? = null
     private var isFavorite: Boolean = false
@@ -130,8 +134,8 @@ class BookDetailActivity : AppCompatActivity() {
             val loan = activeLoan ?: return@setOnClickListener
             AlertDialog.Builder(this)
                 .setTitle("Perpanjang Pinjaman")
-                .setMessage("Perpanjang masa pinjam buku \"${loan.judulBuku}\" selama 3 hari? (Hanya dapat dilakukan 1 kali jika tidak ada antrian)")
-                .setPositiveButton("Perpanjang (+3 Hari)") { _, _ ->
+                .setMessage("Perpanjang masa pinjam buku \"${loan.judulBuku}\" selama ${loan.extensionText}? (Hanya dapat dilakukan 1 kali jika tidak ada antrian)")
+                .setPositiveButton("Perpanjang (+${loan.extensionText})") { _, _ ->
                     binding.btnExtendLoanDetail.isEnabled = false
                     lifecycleScope.launch {
                         try {
@@ -140,7 +144,7 @@ class BookDetailActivity : AppCompatActivity() {
                                 onSuccess = {
                                     Toast.makeText(
                                         this@BookDetailActivity,
-                                        "Masa pinjam berhasil diperpanjang 3 hari!",
+                                        "Masa pinjam berhasil diperpanjang ${loan.extensionText}!",
                                         Toast.LENGTH_SHORT
                                     ).show()
                                     refreshBook()
@@ -218,7 +222,7 @@ class BookDetailActivity : AppCompatActivity() {
                         val res = loanRepository.startQuickSession(uid, book)
                         res.fold(
                             onSuccess = {
-                                Toast.makeText(this@BookDetailActivity, "Sesi Baca Kilat (2 Jam) Dimulai!", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this@BookDetailActivity, "Sesi baca kilat dimulai.", Toast.LENGTH_SHORT).show()
                                 refreshBook()
                             },
                             onFailure = { e ->
@@ -268,7 +272,7 @@ class BookDetailActivity : AppCompatActivity() {
                         val res = loanRepository.borrowBook(uid, book)
                         res.fold(
                             onSuccess = {
-                                Toast.makeText(this@BookDetailActivity, "Buku berhasil dipinjam selama 7 hari!", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this@BookDetailActivity, "Buku berhasil dipinjam.", Toast.LENGTH_SHORT).show()
                                 refreshBook()
                             },
                             onFailure = { e ->
@@ -499,6 +503,7 @@ class BookDetailActivity : AppCompatActivity() {
 
             binding.btnContinueReading.visibility = View.VISIBLE
             binding.btnReturnBookDetail.visibility = View.VISIBLE
+            binding.btnExtendLoanDetail.text = "Perpanjang (+${loan.extensionText})"
             binding.btnExtendLoanDetail.visibility = if (
                 loan.tipe == Constants.TIPE_PINJAM && loan.status == Constants.STATUS_AKTIF
             ) {
@@ -508,8 +513,7 @@ class BookDetailActivity : AppCompatActivity() {
             }
 
             if (loan.tipe == Constants.TIPE_KILAT) {
-                val remainingMinutes = ((loan.tanggalJatuhTempo - now) / 60000).coerceAtLeast(0)
-                binding.btnContinueReading.text = "Lanjut Baca Kilat (Sisa ${remainingMinutes} mnt)"
+                binding.btnContinueReading.text = "Lanjut Baca Kilat"
                 binding.btnReturnBookDetail.text = "Akhiri Sesi Kilat Sekarang"
             } else {
                 binding.btnContinueReading.text = "Lanjut Membaca (Hal ${loan.halamanTerakhir})"
@@ -549,7 +553,7 @@ class BookDetailActivity : AppCompatActivity() {
         binding.btnQuickSession.visibility = View.VISIBLE
 
         if (book.stokTersedia > 0) {
-            binding.btnBorrowBook.text = "Pinjam Buku (7 Hari)"
+            binding.btnBorrowBook.text = "Pinjam Buku$regularLabel"
             binding.btnBorrowBook.setBackgroundColor(getColor(R.color.primary))
             binding.tvQueueNotice.visibility = View.GONE
         } else {
@@ -561,13 +565,13 @@ class BookDetailActivity : AppCompatActivity() {
 
         if (book.stokSesiKilat > 0) {
             binding.btnQuickSession.visibility = View.VISIBLE
-            binding.btnQuickSession.text = "Baca Kilat (2 Jam)"
+            binding.btnQuickSession.text = "Baca Kilat$quickLabel"
             binding.tvKilatNotice.visibility = View.GONE
         } else {
             binding.btnQuickSession.visibility = View.VISIBLE
             binding.btnQuickSession.text = "Masuk Antrian Sesi Kilat"
             binding.tvKilatNotice.visibility = View.VISIBLE
-            binding.tvKilatNotice.text = "Slot baca kilat 2 jam sedang penuh. Masuk antrian agar otomatis dimulai saat slot kosong!"
+            binding.tvKilatNotice.text = "Slot baca kilat sedang penuh. Masuk antrian agar otomatis dimulai saat slot kosong!"
         }
     }
 
@@ -692,6 +696,20 @@ class BookDetailActivity : AppCompatActivity() {
         refreshBook()
         if (com.example.perpustakaan2.data.repository.EpustakaApi.configured && authRepository.currentUser != null) {
             val api = com.example.perpustakaan2.data.repository.EpustakaApi()
+            lifecycleScope.launch {
+                try {
+                    val settings = api.get("/library/durations")
+                    val demo = settings.getBoolean("demo")
+                    regularLabel = if (demo) " (${durationText(settings.getInt("regularSeconds"))})" else " (7 hari)"
+                    quickLabel = if (demo) " (${durationText(settings.getInt("quickSeconds"))})" else " (2 jam)"
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    regularLabel = ""
+                    quickLabel = ""
+                }
+                updateLoanAndQueueUI()
+            }
             lifecycleScope.launch {
                 try {
                     val plus = api.get("/plus")

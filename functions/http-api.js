@@ -3,6 +3,7 @@
 import { pipeline } from 'node:stream/promises';
 import { adminReport } from './reports.js';
 import { readerRequest } from './reader.js';
+import { demoFor, loadDemo, saveDemo } from './loan-demo.js';
 import { registerDevice } from './library-push.js';
 import { libraryAction } from './library.js';
 
@@ -54,6 +55,16 @@ export function createApiHandler({
       }
       if (!user) return res.status(401).json({ message: 'Silakan masuk kembali.' });
       // Rute khusus admin: pengaturan harga Plus, konfirmasi manual, penolakan bukti, lihat foto bukti, dan laporan
+      if (path === '/admin/library/demo') {
+        if (user.admin !== true) return res.sendStatus(403);
+        return res.json(req.method === 'POST'
+          ? await saveDemo(db, user.uid, req.body)
+          : await loadDemo(db));
+      }
+      if (path === '/library/durations' && req.method === 'GET') {
+        const demo = demoFor(await loadDemo(db), user.uid);
+        return res.json({ demo: Boolean(demo), ...demo });
+      }
       if (path === '/admin/plus/price') {
         if (user.admin !== true) return res.status(403).json({ message: 'Harga Plus hanya dapat diubah oleh admin.' });
         return res.json(req.method === 'POST'

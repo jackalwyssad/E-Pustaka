@@ -1,5 +1,7 @@
 // Layanan penerbitan PDF buku: render tiap halaman PDF ke JPG lewat scripts/render-book.py lalu unggah ke penyimpanan privat.
 // Dipanggil oleh POST /admin/books/:bookId/pdf di http-api.js (dari index.js dan local-server.js) serta memperbarui koleksi Firestore bookMedia, books, dan loans.
+import { restoreReservations } from './library.js';
+import { isMediaReady } from './domain.js';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -75,20 +77,7 @@ export async function publishBookPdf({ db, savePage, bookId, pdfBuffer }) {
     }
 
     // Catat versi media terbaru dan hapus urlPdf/pdfUrl lama dari dokumen buku agar klien memakai secure reader.
-    const batch = db.batch();
-    batch.set(db.collection('bookMedia').doc(bookId), {
-      version,
-      totalPages: count,
-      updatedAt: Date.now()
-    });
-    batch.update(bookRef, {
-      draft: false,
-      jumlahHalaman: count,
-      totalPages: count,
-      urlPdf: FieldValue.delete(),
-      pdfUrl: FieldValue.delete()
-    });
-    await batch.commit();
+    await publishBookMetadata(db, bookId, { version, totalPages: count });
 
     // Bersihkan juga tautan PDF lama pada dokumen pinjaman yang sudah ada untuk buku ini.
     try {
@@ -109,4 +98,22 @@ export async function publishBookPdf({ db, savePage, bookId, pdfBuffer }) {
   } finally {
     await rm(working, { recursive: true, force: true });
   }
+}
+
+// Publikasi dan pemberian giliran menjadi satu transaksi. File harus selesai diunggah lebih dahulu.
+export async function publishBookMetadata(db, bookId, media) {
+  if (!isMediaReady({ get: key => media[key] })) throw httpError(400, 'Metadata buku tidak valid.');
+  const bookRef = db.collection('books').doc(bookId);
+  await db.runTransaction(async tx => {
+    const book = await tx.get(bookRef);
+    if (!book.exists) throw httpError(404, 'Buku sudah tidak tersedia.');
+    await restoreReservations(db, tx, book, true);
+    tx.set(db.collection('bookMedia').doc(bookId), {
+      version: media.version, totalPages: media.totalPages, updatedAt: Date.now()
+    });
+    tx.update(bookRef, {
+      draft: false, jumlahHalaman: media.totalPages, totalPages: media.totalPages,
+      urlPdf: FieldValue.delete(), pdfUrl: FieldValue.delete()
+    });
+  });
 }

@@ -31,7 +31,7 @@ class QueueAdapter(
             binding.tvQueueNumber.text = "Nomor Urut Antrian: #${queue.position} • $typeLabel"
             val isReady = queue.status == Constants.STATUS_TERSEDIA
             binding.tvQueueEstimate.text = if (isReady) {
-                "Buku sudah tersedia! Segera klaim sebelum hangus."
+                "Giliran Anda tiba. Tekan Pinjam Sekarang untuk mengambil buku."
             } else {
                 "Menunggu giliran peminjaman."
             }

@@ -1,11 +1,28 @@
-import { openQueue, reserveWaitingSlots, typeOf } from './library.js';
-import { isMediaReady } from './domain.js';
+import { openQueue, planReservations, typeOf } from './library.js';
+import { isMediaReady, LOAN_OPEN } from './domain.js';
 
 // Perubahan katalog dari aplikasi admin. Jangan salin statistik dari form yang mungkin sudah lama terbuka.
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const validId = id => typeof id === 'string' && /^[\w-]{1,120}$/.test(id);
 const clean = value => typeof value === 'string' ? value.trim() : '';
 const quantity = value => Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000;
+
+// Dokumen buku menyimpan slot bebas. Slot terpakai mencakup reservasi dan sesi yang belum dikembalikan.
+async function usedQuickSlots(db, tx, id, queues) {
+  const loans = await tx.get(db.collection('loans').where('bookId', '==', id).where('status', 'in', LOAN_OPEN));
+  return loans.docs.filter(doc => typeOf(doc.data()) === 'kilat').length +
+    queues.filter(doc => typeOf(doc.data()) === 'kilat' && doc.get('status') === 'tersedia').length;
+}
+
+export function catalogStock(db, id) {
+  return db.runTransaction(async tx => {
+    const book = await tx.get(db.collection('books').doc(id));
+    if (!book.exists) fail('Buku sudah tidak tersedia.', 404);
+    const queues = await openQueue(db, tx, id);
+    const used = await usedQuickSlots(db, tx, id, queues);
+    return { quickCapacity: (book.get('stokSesiKilat') ?? 3) + used };
+  });
+}
 
 export async function saveCatalogBook(db, input) {
   const id = input?.id;
@@ -35,38 +52,52 @@ export async function saveCatalogBook(db, input) {
       const extra = old.stokTambahan || 0;
       const previousBase = old.stokAwal ?? 5;
       const capacity = previousBase + extra;
-      // Jika kedua angka diubah, gunakan perubahan stok awal sekali saja.
-      // Jika hanya batas yang dinaikkan, aktifkan selisihnya tanpa menunggu ekspansi otomatis.
-      const added = stokAwal === previousBase && quantity(old.stokMaksimal)
-        ? Math.max(0, stokMaksimal - old.stokMaksimal) : 0;
-      const newCapacity = Math.min(stokMaksimal, stokAwal + extra + added);
+      // Pisahkan tambahan manual dari ekspansi antrean agar perubahan batas bolak-balik tidak menumpuk.
+      const delta = stokAwal === previousBase && quantity(old.stokMaksimal)
+        ? stokMaksimal - old.stokMaksimal : 0;
+      const manual = Math.min(extra, old.stokTambahanManual || 0);
+      const manualNext = Math.max(0, manual + delta);
+      const newCapacity = Math.min(stokMaksimal, stokAwal + extra - manual + manualNext);
       const quickChange = stokSesiKilat !== input.originalQuick;
-      if (quickChange && (!quantity(input.originalQuick) || input.originalQuick !== (old.stokSesiKilat ?? 3))) {
-        fail('Stok sesi kilat berubah. Buka kembali form.', 409);
-      }
-      if (quickChange) patch.stokSesiKilat = stokSesiKilat;
       if (newCapacity !== capacity || stokAwal !== previousBase) {
         const free = (old.stokTersedia ?? previousBase) + newCapacity - capacity;
         if (free < 0) fail('Stok masih digunakan peminjam.', 409);
         patch.stokTersedia = free;
         patch.stokTambahan = newCapacity - stokAwal;
+        patch.stokTambahanManual = Math.min(patch.stokTambahan, manualNext);
       }
       if (quickChange || patch.stokTersedia !== undefined) {
         const queues = await openQueue(db, tx, id);
         const regular = queues.filter(q => typeOf(q.data()) === 'pinjam');
         const quick = queues.filter(q => typeOf(q.data()) === 'kilat');
+        const oldQuick = old.stokSesiKilat ?? 3;
+        if (quickChange) {
+          const used = await usedQuickSlots(db, tx, id, queues);
+          const original = input.quickIsTotal === true ? oldQuick + used : oldQuick;
+          if (!quantity(input.originalQuick) || input.originalQuick !== original) {
+            fail('Stok sesi kilat berubah. Buka kembali form.', 409);
+          }
+          if (stokSesiKilat < used) fail('Stok masih digunakan peminjam.', 409);
+          patch.stokSesiKilat = stokSesiKilat - used;
+        }
         if ((newCapacity < capacity && regular.length) ||
-            (quickChange && stokSesiKilat < input.originalQuick && quick.length)) {
+            (quickChange && patch.stokSesiKilat < oldQuick && quick.length)) {
           fail('Tunggu antrean selesai sebelum mengubah stok.', 409);
         }
-        const addRegular = newCapacity > capacity && regular.some(q => q.get('status') === 'menunggu');
-        const addQuick = quickChange && stokSesiKilat > input.originalQuick && quick.some(q => q.get('status') === 'menunggu');
-        if (addRegular || addQuick) {
+        const additions = [];
+        if (newCapacity > capacity && regular.length) additions.push(['stokTersedia', regular]);
+        if (patch.stokSesiKilat > oldQuick && quick.length) additions.push(['stokSesiKilat', quick]);
+        if (additions.length) {
           const media = await tx.get(db.collection('bookMedia').doc(id));
           if (old.draft || !isMediaReady(media)) fail('Halaman buku ini sedang disiapkan.', 409);
           const now = Date.now();
-          if (addRegular) patch.stokTersedia = reserveWaitingSlots(db, tx, regular, patch.stokTersedia, now);
-          if (addQuick) patch.stokSesiKilat = reserveWaitingSlots(db, tx, quick, stokSesiKilat, now);
+          const plans = [];
+          for (const [key, entries] of additions) {
+            const plan = await planReservations(db, tx, entries, patch[key], now, true);
+            patch[key] = plan.free;
+            plans.push(plan);
+          }
+          for (const plan of plans) plan.apply();
         }
       }
       tx.update(ref, patch);

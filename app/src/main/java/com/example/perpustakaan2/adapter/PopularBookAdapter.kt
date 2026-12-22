@@ -40,9 +40,9 @@ class PopularBookAdapter(
                 binding.ivPopularCover.setImageResource(R.drawable.ic_book)
             }
 
-            binding.cardPopular.setOnClickListener {
-                onBookClick(book)
-            }
+            binding.cardPopular.setOnClickListener { onBookClick(book) }
+            binding.btnPopularBorrow.setOnClickListener { onBookClick(book) }
+            binding.btnPopularBorrow.setText(if (book.stokTersedia > 0) R.string.open_borrow else R.string.open_details)
         }
     }
 

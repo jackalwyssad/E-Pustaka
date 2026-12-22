@@ -78,6 +78,13 @@ class BookRepository(
         awaitClose { listener.remove() }
     }
 
+    // Stok sesi kilat pada dokumen publik hanya berisi slot bebas. Editor memakai kapasitas total.
+    suspend fun getBookForEditor(bookId: String): Result<Book> = getBookById(bookId).mapCatching { book ->
+        if (!EpustakaApi.protectedBuild) return@mapCatching book
+        val stock = EpustakaApi().get("/admin/catalog/stock/$bookId")
+        book.copy(stokSesiKilat = stock.getInt("quickCapacity"))
+    }
+
     // Ambil detail satu buku dari Firestore dengan fallback buku contoh khusus build lokal.
     suspend fun getBookById(bookId: String): Result<Book> {
         return try {
@@ -163,6 +170,7 @@ class BookRepository(
                 .put("stokAwal", book.stokAwal).put("stokMaksimal", book.stokMaksimal)
                 .put("stokSesiKilat", book.stokSesiKilat)
                 .put("originalQuick", original?.stokSesiKilat)
+                .put("quickIsTotal", true)
                 .put("catalogRevision", original?.catalogRevision ?: 0L)
             val saved = EpustakaApi().post("/admin/catalog/book", request)
             book.copy(id = saved.getString("id"), catalogRevision = saved.getLong("catalogRevision"),

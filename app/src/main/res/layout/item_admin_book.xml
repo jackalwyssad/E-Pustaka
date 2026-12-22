@@ -83,10 +83,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Stok: 5 • Kilat: 3 • Antrian: 0"
                 android:textColor="@color/text_secondary"
-                android:textSize="11sp"
-                android:visibility="gone" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Edit & Delete Action Buttons in Solid Maroon -->

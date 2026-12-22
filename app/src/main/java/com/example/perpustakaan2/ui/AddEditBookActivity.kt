@@ -172,6 +172,13 @@ class AddEditBookActivity : AppCompatActivity() {
         binding.etBookTitle.setText("")
         binding.etBookAuthor.setText("")
         binding.etBookSynopsis.setText("")
+        val defaults = Book()
+        binding.etBookInitialStock.setText(defaults.stokAwal.toString())
+        binding.etBookMaxStock.setText(defaults.stokMaksimal.toString())
+        binding.etBookKilatStock.setText(defaults.stokSesiKilat.toString())
+        binding.etBookPages.setText("100")
+        binding.spCategory.setSelection(0)
+        binding.etBookTitle.clearFocus()
         binding.etCoverUrl.setText("")
         binding.etPdfUrl.setText("")
         coverPathOrUrl = ""
@@ -209,7 +216,7 @@ class AddEditBookActivity : AppCompatActivity() {
             binding.spCategory.adapter = adapter
 
             if (!editingBookId.isNullOrBlank()) {
-                val bookRes = bookRepository.getBookById(editingBookId!!)
+                val bookRes = bookRepository.getBookForEditor(editingBookId!!)
                 val book = bookRes.getOrNull()
                 if (book == null) {
                     Toast.makeText(this@AddEditBookActivity, "Buku tidak bisa dimuat. Coba lagi.", Toast.LENGTH_SHORT).show()

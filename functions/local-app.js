@@ -7,7 +7,7 @@ export function createLocalApp(handler) {
   const app = express();
   app.disable('x-powered-by');
   app.get('/health', (_req, res) => {
-    res.set('X-Library-Features', 'loan-demo, live-durations, reading-streak, catalog-v2, stock-reservations');
+    res.set('X-Library-Features', 'loan-demo, live-durations, reading-streak, catalog-v2, stock-reservations, queue-recovery');
     res.set('X-Library-Scheduler', app.locals.libraryReady?.() ? 'ready' : 'starting');
     res.set('Cache-Control', 'no-store').json({ ok: true });
   });

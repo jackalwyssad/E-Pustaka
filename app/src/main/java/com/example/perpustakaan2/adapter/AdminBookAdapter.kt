@@ -27,7 +27,9 @@ class AdminBookAdapter(
             binding.tvAdminBookTitle.text = if (book.draft) "Draf · ${book.title}" else book.title
             binding.tvAdminBookAuthor.text = book.author
             binding.tvAdminBookCategory.text = book.category.ifBlank { "Umum" }
-            binding.tvAdminBookStock.text = "Stok: ${book.availableStock}/${book.totalStock} • Kilat: ${book.quickReadSlots} • Antrian: ${book.queueCount}"
+            binding.tvAdminBookStock.text = binding.root.context.getString(
+                R.string.stock_admin, book.availableStock, book.totalStock, book.quickReadSlots, book.queueCount
+            )
 
             // Muat gambar sampul dari URL, pakai ikon bawaan kalau kosong atau gagal.
             if (book.coverUrl.isNotBlank()) {

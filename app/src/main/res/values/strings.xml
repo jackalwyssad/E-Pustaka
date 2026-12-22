@@ -6,8 +6,14 @@
     <string name="tab_bookshelf">Rak Saya</string>
     <string name="tab_profile">Profil</string>
     <string name="book_stock_create">Stok awal menentukan berapa orang yang bisa meminjam sekaligus. Saat antrean panjang, stok bisa bertambah hingga batas maksimal.</string>
-    <string name="book_stock_edit">Saat ini ada %1$d slot reguler. Naikkan stok awal untuk menambah slot dalam batas yang ada. Jika hanya stok maksimal yang dinaikkan, selisihnya langsung aktif. Pengantre mendapat giliran lebih dulu.</string>
+    <string name="book_stock_edit">Slot reguler aktif %1$d. Tambah stok awal atau naikkan batas maksimal untuk membuka slot. Pengantre mendapat giliran lebih dulu. Total slot kilat termasuk sesi aktif dan reservasi.</string>
     <string name="reserved_slot_ready">Giliran Anda tiba. Satu slot sudah disimpan untuk Anda.</string>
     <string name="claim_quick">Mulai Sesi Kilat</string>
     <string name="claim_regular">Pinjam Sekarang</string>
+    <string name="open_borrow">Pinjam</string>
+    <string name="open_details">Lihat Buku</string>
+    <string name="stock_detail">Reguler %1$d/%2$d tersedia   \u00b7   Kilat %3$d tersedia</string>
+    <string name="stock_admin">Reguler %1$d/%2$d tersedia\nKilat %3$d tersedia  \u00b7  Antrean %4$d</string>
+    <string name="add_catalog_book">Tambah Buku</string>
+    <string name="quick_capacity">Total Slot Kilat *</string>
 </resources>

@@ -16,7 +16,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingBottom="90dp">
+            android:paddingBottom="32dp">
 
             <!-- Top Curved Maroon Wave Header Banner -->
             <FrameLayout
@@ -592,6 +592,15 @@
                         android:textStyle="bold" />
 
                     <com.google.android.material.button.MaterialButton
+                        android:id="@+id/fabAddBook"
+                        style="@style/Widget.Epustaka.Button.Primary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:text="@string/add_catalog_book"
+                        app:icon="@drawable/ic_add" />
+
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnAdminReports"
                         style="@style/Widget.Epustaka.Button.Primary"
                         android:layout_width="match_parent"
@@ -720,18 +729,5 @@
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
-
-    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-        android:id="@+id/fabAddBook"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="20dp"
-        android:backgroundTint="@color/primary"
-        android:text="Tambah Buku"
-        android:textColor="@color/white"
-        app:elevation="4dp"
-        app:icon="@drawable/ic_add"
-        app:iconTint="@color/white" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

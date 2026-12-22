@@ -1,7 +1,7 @@
 // Router HTTP utama backend E-Pustaka untuk webhook QRIS, upload PDF/bukti bayar, reader, pinjaman, Plus, dan laporan.
 // Dipakai bersama oleh index.js (Cloud Functions) dan local-server.js (Express), lalu meneruskan ke reports.js, reader.js, library.js, payments.js, dan publish.js.
 import { pipeline } from 'node:stream/promises';
-import { editCategory, saveCatalogBook } from './catalog.js';
+import { catalogStock, editCategory, saveCatalogBook } from './catalog.js';
 import { changeRole } from './user-role.js';
 import { adminReport } from './reports.js';
 import { readerRequest } from './reader.js';
@@ -57,6 +57,11 @@ export function createApiHandler({
       }
       if (!user) return res.status(401).json({ message: 'Silakan masuk kembali.' });
       // Rute khusus admin: pengaturan harga Plus, konfirmasi manual, penolakan bukti, lihat foto bukti, dan laporan
+      const stockId = /^\/admin\/catalog\/stock\/([\w-]{1,120})$/.exec(path)?.[1];
+      if (stockId && req.method === 'GET') {
+        if (user.admin !== true) return res.sendStatus(403);
+        return res.json(await catalogStock(db, stockId));
+      }
       if (req.method === 'POST' && ['/admin/catalog/book', '/admin/catalog/category', '/admin/users/role'].includes(path)) {
         if (user.admin !== true) return res.sendStatus(403);
         if (path === '/admin/users/role') return res.json(await changeRole(db, auth, user, req.body));

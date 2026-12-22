@@ -513,7 +513,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:layout_weight="1"
-                    android:hint="Slot Sesi Kilat *"
+                    android:hint="@string/quick_capacity"
                     app:boxBackgroundColor="@color/surface"
                     app:boxCornerRadiusBottomEnd="16dp"
                     app:boxCornerRadiusBottomStart="16dp"

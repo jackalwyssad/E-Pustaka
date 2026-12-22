@@ -235,7 +235,8 @@ test('kenaikan slot kilat hanya mencadangkan giliran kilat dan tidak mengubah pi
   await act('regular', 'join');
   await act('quick', 'borrow', { tipe: 'kilat' });
   await act('next', 'join', { tipe: 'kilat' });
-  await saveCatalogBook(db, { ...edit, originalQuick: 0, stokSesiKilat: 1 });
+  // Satu sesi aktif ditambah satu slot baru berarti kapasitas total dua.
+  await saveCatalogBook(db, { ...edit, quickIsTotal: true, originalQuick: 1, stokSesiKilat: 2 });
   assert.equal(queue('regular').status, 'menunggu');
   assert.equal(queue('next').status, 'tersedia');
   assert.deepEqual(alerts(), ['next']);

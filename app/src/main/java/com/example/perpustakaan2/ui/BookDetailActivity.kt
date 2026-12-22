@@ -404,7 +404,8 @@ class BookDetailActivity : AppCompatActivity() {
 
             lifecycleScope.launch {
                 queueRepository.getUserQueuesFlow(currentUid).collectLatest { queues ->
-                    activeQueue = queues.find { it.bookId == bookId }
+                    activeQueue = queues.filter { it.bookId == bookId }
+                        .maxByOrNull { if (it.status == Constants.STATUS_TERSEDIA) 1 else 0 }
                     updateLoanAndQueueUI()
                 }
             }
@@ -436,13 +437,9 @@ class BookDetailActivity : AppCompatActivity() {
         binding.tvDetailRatingCount.text = "(${book.jumlahRating} Ulasan)"
 
         binding.tvMetricPages.text = "${book.jumlahHalaman}\nHalaman"
-        binding.tvMetricBorrowers.text = "${book.jumlahPeminjam}\nPeminjam"
-        binding.tvMetricStock.text = "${book.stokTersedia}/${book.totalStock}\nTersedia"
-        binding.tvMetricKilat.text = "${book.stokSesiKilat}\nSlot Kilat"
-
-        binding.tvStockDetailStatus.text = "Stok reguler (${book.stokTersedia} dari ${book.totalStock} tersedia)"
-        val progress = if (book.totalStock > 0) (book.stokTersedia * 100 / book.totalStock) else 0
-        binding.pbStock.progress = progress
+        binding.tvStockDetailStatus.text = getString(
+            R.string.stock_detail, book.stokTersedia, book.totalStock, book.stokSesiKilat
+        )
 
         binding.tvDetailSynopsis.text = book.sinopsis.ifBlank { "Tidak ada sinopsis." }
 

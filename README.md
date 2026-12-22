@@ -12,7 +12,7 @@ Aplikasi perpustakaan digital berbasis Android (Kotlin) yang menggunakan **Fireb
 - **Peminjaman, Sesi Kilat & Antrean**:
   - **Pinjaman Reguler (7 hari)**: Maksimal 3 buku aktif per pengguna dengan pencatatan jatuh tempo dan halaman terakhir yang dibaca.
   - **Sesi Baca Kilat (2 jam)**: Akses baca langsung berdurasi 2 jam lengkap dengan hitung mundur dan pengembalian otomatis saat waktu berakhir.
-  - **Sistem Antrean**: Jika stok buku habis (baik reguler maupun Sesi Kilat), pengguna dapat masuk ke antrean. Saat stok kembali tersedia, buku otomatis dipinjamkan ke pengantre pertama disertai notifikasi latar belakang.
+  - **Sistem Antrean**: Jika stok buku habis (baik reguler maupun Sesi Kilat), pengguna dapat masuk ke antrean. Saat buku dikembalikan, server otomatis meminjamkannya kepada pengantre pertama yang memenuhi syarat. Jika admin menambah stok, pengantre mendapat notifikasi untuk mengambil gilirannya.
   - **Sinkronisasi Buku Dihapus**: Jika admin menghapus buku yang sedang dipinjam atau dibaca, pinjaman aktif otomatis dihentikan dan layar pembaca menutup dengan pemberitahuan.
 - **Pembaca Buku**: Cuplikan gratis 20% untuk pengunjung/non-peminjam, akses baca penuh untuk peminjam aktif atau anggota Plus, mode baca gelap (*dark reader*), penyimpanan progres halaman otomatis, dan pembaca privat berbasis halaman aman (`SecureReaderActivity`).
 - **Ulasan & Profil**: Hanya pengguna yang sedang atau pernah meminjam buku yang dapat menulis rating dan ulasan. Foto profil dipilih langsung dari galeri perangkat, dan perubahan nama maupun foto profil ikut diperbarui pada ulasan yang sudah ditulis.
@@ -269,6 +269,15 @@ Pada build dengan `epustakaApiUrl`, server Express di Railway menetapkan durasi 
 5. Jika menggunakan opsi Cloud Functions, sertakan `functions:sendLibraryAlert` dan fungsi rekonsiliasi saat deploy. Jalur ini menggunakan jadwal rekonsiliasi 5 menit untuk tenggat. Timer per pinjaman tersedia di server Express.
 
 Build debug tanpa URL backend tetap mengikuti `Constants.kt` dan `LoanRepository.kt`. Mode tersebut tidak mendaftarkan perangkat ke FCM E-Pustaka.
+
+## Stok dan antrean pada aplikasi yang terhubung ke server
+
+Saat membuat buku, **Stok Awal** menentukan kapasitas pinjaman reguler yang langsung aktif. **Stok Maksimal** membatasi penambahan kapasitas. Angka stok di katalog menunjukkan slot bebas dibandingkan dengan kapasitas aktif. Contohnya, `0/2` bisa berarti satu buku sedang dipinjam dan satu slot sudah dicadangkan untuk pengantre.
+
+- Jika stok awal dan maksimal sama-sama 1, naikkan maksimal menjadi 2 untuk langsung menambah satu slot. Jika batas sudah 2 dan baru satu slot aktif, naikkan stok awal menjadi 2. Perubahan lama tidak diterapkan ulang saat menyimpan judul.
+- Jika kedua kolom berubah bersamaan, server menghitung tambahan berdasarkan perubahan stok awal dan membatasinya dengan stok maksimal baru. Jika hanya batas yang naik, server mengaktifkan selisihnya.
+- Server mencadangkan slot tambahan sesuai urutan antrean. Pengantre dapat menekan **Pinjam Sekarang** di detail buku atau di **Rak Saya > Antrian Saya**. Sisa slot tersedia untuk peminjaman langsung. Antrean kilat dan reguler terpisah.
+- Tanpa perubahan dari admin, pengembalian buku tetap bisa langsung memberi pinjaman kepada satu pengantre. Untuk stok awal 1, antrean reguler sepanjang 5 orang memicu penambahan otomatis satu slot jika batas mengizinkan. Antrean yang menyusut tidak mengurangi kapasitas secara otomatis.
 
 ## Mode Demo Peminjaman
 

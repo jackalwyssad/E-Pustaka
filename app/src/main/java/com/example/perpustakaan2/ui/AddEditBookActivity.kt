@@ -229,6 +229,9 @@ class AddEditBookActivity : AppCompatActivity() {
         binding.etBookAuthor.setText(book.penulis)
         binding.etBookSynopsis.setText(book.sinopsis)
         binding.etBookPages.setText(book.jumlahHalaman.toString())
+        if (EpustakaApi.protectedBuild) {
+            binding.tvStockExplanation.text = getString(R.string.book_stock_edit, book.totalStock)
+        }
         binding.etBookInitialStock.setText(book.stokAwal.toString())
         binding.etBookMaxStock.setText(book.stokMaksimal.toString())
         binding.etBookKilatStock.setText(book.stokSesiKilat.toString())

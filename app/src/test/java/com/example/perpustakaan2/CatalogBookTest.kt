@@ -15,6 +15,15 @@ class CatalogBookTest {
     private val book = Book(id = "j", judul = "J")
     private val plus = PlusReadingEntry("j", "J", "cover", "author", 4, 7, 123L)
 
+    @Test fun stockDisplaysActiveCapacityWithReservedSlots() {
+        val original = book.copy(stokAwal = 1, stokMaksimal = 3, stokTersedia = 0)
+        assertEquals(1, original.totalStock)
+        val reserved = original.copy(stokTambahan = 1)
+        assertEquals(2, reserved.totalStock)
+        assertEquals(0, reserved.availableStock)
+        assertEquals(2, reserved.copy(stokTersedia = 2).totalStock)
+    }
+
     @Test fun savedMetadataDoesNotAuthorizeReadingOrReviewing() {
         assertEquals(CatalogBook.Checking, HistoryEntry.PlusEntry(plus).initialState)
         assertEquals(CatalogBook.Checking, HistoryEntry.LoanEntry(Loan(bookId = "j", status = "dikembalikan")).initialState)

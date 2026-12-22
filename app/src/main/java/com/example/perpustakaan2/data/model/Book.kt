@@ -26,7 +26,8 @@ data class Book(
     val jumlahRating: Int = 0,
     val tanggalUpload: Long = 0L,
     val catalogRevision: Long = 0L,
-    val draft: Boolean = false
+    val draft: Boolean = false,
+    val stokTambahan: Int = 0
 ) {
     // Properti alias berbahasa Inggris agar komponen UI/adapter tetap kompatibel.
     val title: String get() = judul
@@ -37,7 +38,8 @@ data class Book(
     val pdfUrl: String get() = urlPdf
     val totalPages: Int get() = jumlahHalaman
     val availableStock: Int get() = stokTersedia
-    val totalStock: Int get() = stokMaksimal
+    // Kapasitas yang sudah aktif, termasuk slot yang dicadangkan untuk pengantre.
+    val totalStock: Int get() = stokAwal + stokTambahan
     val quickReadSlots: Int get() = stokSesiKilat
     val borrowCount: Int get() = jumlahPeminjam
     val queueCount: Int get() = jumlahAntrian
@@ -83,6 +85,7 @@ data class Book(
                 urlSampul = data["urlSampul"]?.toString() ?: "",
                 urlPdf = data["urlPdf"]?.toString() ?: "",
                 jumlahHalaman = toIntSafe(data["jumlahHalaman"], 100),
+                stokTambahan = toIntSafe(data["stokTambahan"], 0),
                 stokAwal = toIntSafe(data["stokAwal"], 5),
                 stokTersedia = toIntSafe(data["stokTersedia"], 5),
                 stokMaksimal = toIntSafe(data["stokMaksimal"], 15),

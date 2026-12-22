@@ -37,7 +37,7 @@ class BookAdapter(
 
             // Tampilkan sisa stok jika masih ada, atau jumlah antrian saat stok habis.
             if (book.stokTersedia > 0) {
-                binding.tvStockStatus.text = "Tersedia: ${book.stokTersedia}/${book.stokAwal}"
+                binding.tvStockStatus.text = "Tersedia: ${book.stokTersedia}/${book.totalStock}"
                 binding.tvStockStatus.setTextColor(binding.root.context.getColor(R.color.primary))
             } else {
                 binding.tvStockStatus.text = "Antrian: ${book.jumlahAntrian}"

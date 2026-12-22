@@ -5,7 +5,7 @@ import { DAY, LOAN_OPEN, isMediaReady } from './domain.js';
 
 const OPEN_QUEUE = ['menunggu', 'tersedia'];
 const idValid = value => typeof value === 'string' && /^[\w-]{1,120}$/.test(value);
-const typeOf = data => data.tipe === 'kilat' ? 'kilat' : 'pinjam';
+export const typeOf = data => data.tipe === 'kilat' ? 'kilat' : 'pinjam';
 const stockKey = type => type === 'kilat' ? 'stokSesiKilat' : 'stokTersedia';
 const active = (data, now) => LOAN_OPEN.includes(data.status) && data.tanggalJatuhTempo > now;
 const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
@@ -16,6 +16,24 @@ function alert(tx, db, event, id, record, now) {
     event, id, uid: record.userId, book: (record.judulBuku || 'Buku').slice(0, 180),
     queueId: record.autoQueueId || '', type: typeOf(record), dueAt: record.tanggalJatuhTempo || 0, createdAt: now, sendAt: now
   });
+}
+
+export async function openQueue(db, tx, bookId) {
+  return (await tx.get(db.collection('queue').where('bookId', '==', bookId)))
+    .docs.filter(doc => OPEN_QUEUE.includes(doc.get('status')))
+    .sort((a, b) => queueTime(a) - queueTime(b) || a.get('nomorUrut') - b.get('nomorUrut') || a.id.localeCompare(b.id));
+}
+
+// Pakai urutan yang sama saat stok bertambah otomatis maupun saat admin menambah stok.
+export function reserveWaitingSlots(db, tx, entries, free, now) {
+  for (const doc of entries) {
+    if (free <= 0) break;
+    if (doc.get('status') !== 'menunggu') continue;
+    tx.update(doc.ref, { status: 'tersedia' });
+    alert(tx, db, 'available', doc.id, doc.data(), now);
+    free--;
+  }
+  return free;
 }
 
 export function reminderAt(loan) {
@@ -84,9 +102,7 @@ export async function libraryAction(db, user, input) {
     const needsMedia = !returning && action !== 'cancel';
     const stockField = stockKey(type);
     const stock = Number(book.get(stockField) || 0);
-    const waiting = (await tx.get(queues.where('bookId', '==', bookId)))
-      .docs.filter(doc => OPEN_QUEUE.includes(doc.get('status')))
-      .sort((a, b) => queueTime(a) - queueTime(b) || a.get('nomorUrut') - b.get('nomorUrut') || a.id.localeCompare(b.id));
+    const waiting = await openQueue(db, tx, bookId);
     const sameType = waiting.filter(doc => typeOf(doc.data()) === type);
     const count = waiting.length;
     const ready = (needsMedia || (returning && sameType.length > 0)) &&
@@ -122,15 +138,7 @@ export async function libraryAction(db, user, input) {
       const max = Number(profile.stokMaksimal || initial);
       const target = Math.min(Math.max(0, max - initial), Math.max(0, Math.floor((number - initial * 2) / 3)));
       const extra = type === 'pinjam' ? Math.max(0, target - (profile.stokTambahan || 0)) : 0;
-      let nextStock = stock + extra;
-      // Stok tambahan menjadi reservasi pengantre paling awal, tidak dijual sebagai slot bebas.
-      for (const doc of sameType) {
-        if (nextStock <= 0) break;
-        if (doc.get('status') !== 'menunggu') continue;
-        tx.update(doc.ref, { status: 'tersedia' });
-        alert(tx, db, 'available', doc.id, doc.data(), now);
-        nextStock--;
-      }
+      let nextStock = reserveWaitingSlots(db, tx, sameType, stock + extra, now);
       renumber([]);
       const canReserve = nextStock > 0;
       if (canReserve) nextStock--;

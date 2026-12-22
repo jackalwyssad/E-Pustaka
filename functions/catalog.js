@@ -1,3 +1,6 @@
+import { openQueue, reserveWaitingSlots, typeOf } from './library.js';
+import { isMediaReady } from './domain.js';
+
 // Perubahan katalog dari aplikasi admin. Jangan salin statistik dari form yang mungkin sudah lama terbuka.
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const validId = id => typeof id === 'string' && /^[\w-]{1,120}$/.test(id);
@@ -32,7 +35,11 @@ export async function saveCatalogBook(db, input) {
       const extra = old.stokTambahan || 0;
       const previousBase = old.stokAwal ?? 5;
       const capacity = previousBase + extra;
-      const newCapacity = Math.min(stokMaksimal, stokAwal + extra);
+      // Jika kedua angka diubah, gunakan perubahan stok awal sekali saja.
+      // Jika hanya batas yang dinaikkan, aktifkan selisihnya tanpa menunggu ekspansi otomatis.
+      const added = stokAwal === previousBase && quantity(old.stokMaksimal)
+        ? Math.max(0, stokMaksimal - old.stokMaksimal) : 0;
+      const newCapacity = Math.min(stokMaksimal, stokAwal + extra + added);
       const quickChange = stokSesiKilat !== input.originalQuick;
       if (quickChange && (!quantity(input.originalQuick) || input.originalQuick !== (old.stokSesiKilat ?? 3))) {
         fail('Stok sesi kilat berubah. Buka kembali form.', 409);
@@ -45,9 +52,21 @@ export async function saveCatalogBook(db, input) {
         patch.stokTambahan = newCapacity - stokAwal;
       }
       if (quickChange || patch.stokTersedia !== undefined) {
-        const queues = await tx.get(db.collection('queue').where('bookId', '==', id));
-        if (queues.docs.some(q => ['menunggu', 'tersedia'].includes(q.get('status')))) {
+        const queues = await openQueue(db, tx, id);
+        const regular = queues.filter(q => typeOf(q.data()) === 'pinjam');
+        const quick = queues.filter(q => typeOf(q.data()) === 'kilat');
+        if ((newCapacity < capacity && regular.length) ||
+            (quickChange && stokSesiKilat < input.originalQuick && quick.length)) {
           fail('Tunggu antrean selesai sebelum mengubah stok.', 409);
+        }
+        const addRegular = newCapacity > capacity && regular.some(q => q.get('status') === 'menunggu');
+        const addQuick = quickChange && stokSesiKilat > input.originalQuick && quick.some(q => q.get('status') === 'menunggu');
+        if (addRegular || addQuick) {
+          const media = await tx.get(db.collection('bookMedia').doc(id));
+          if (old.draft || !isMediaReady(media)) fail('Halaman buku ini sedang disiapkan.', 409);
+          const now = Date.now();
+          if (addRegular) patch.stokTersedia = reserveWaitingSlots(db, tx, regular, patch.stokTersedia, now);
+          if (addQuick) patch.stokSesiKilat = reserveWaitingSlots(db, tx, quick, stokSesiKilat, now);
         }
       }
       tx.update(ref, patch);

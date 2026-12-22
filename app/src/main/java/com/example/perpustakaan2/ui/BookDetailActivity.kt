@@ -232,16 +232,6 @@ class BookDetailActivity : AppCompatActivity() {
                         val res = queueRepository.joinQueue(uid, book, Constants.TIPE_KILAT)
                         res.fold(
                             onSuccess = { queuePos ->
-                                activeQueue = QueueEntry(
-                                    userId = uid,
-                                    bookId = book.id,
-                                    judulBuku = book.judul,
-                                    urlSampul = book.urlSampul,
-                                    nomorUrut = queuePos,
-                                    status = Constants.STATUS_MENUNGGU,
-                                    tipe = Constants.TIPE_KILAT
-                                )
-                                updateLoanAndQueueUI()
                                 Toast.makeText(this@BookDetailActivity, "Anda telah masuk antrian Sesi Kilat (#$queuePos)", Toast.LENGTH_SHORT).show()
                             },
                             onFailure = { e ->
@@ -263,11 +253,14 @@ class BookDetailActivity : AppCompatActivity() {
             }
             val book = currentBook ?: return@setOnClickListener
 
+            val queue = activeQueue
+            if (queue != null && queue.status != Constants.STATUS_TERSEDIA) return@setOnClickListener
             binding.btnBorrowBook.isEnabled = false
-            if (book.stokTersedia > 0) {
+            if (queue != null || book.stokTersedia > 0) {
                 lifecycleScope.launch {
                     try {
-                        val res = loanRepository.borrowBook(uid, book)
+                        val res = if (queue != null) queueRepository.claimAvailableBook(queue.id, uid, book)
+                            else loanRepository.borrowBook(uid, book)
                         res.fold(
                             onSuccess = {
                                 Toast.makeText(this@BookDetailActivity, "Buku berhasil dipinjam.", Toast.LENGTH_SHORT).show()
@@ -286,15 +279,6 @@ class BookDetailActivity : AppCompatActivity() {
                         val res = queueRepository.joinQueue(uid, book)
                         res.fold(
                             onSuccess = { queuePos ->
-                                activeQueue = QueueEntry(
-                                    userId = uid,
-                                    bookId = book.id,
-                                    judulBuku = book.judul,
-                                    urlSampul = book.urlSampul,
-                                    nomorUrut = queuePos,
-                                    status = Constants.STATUS_MENUNGGU
-                                )
-                                updateLoanAndQueueUI()
                                 Toast.makeText(this@BookDetailActivity, "Anda telah masuk dalam antrian peminjaman (#$queuePos)", Toast.LENGTH_SHORT).show()
                             },
                             onFailure = { e ->
@@ -453,11 +437,11 @@ class BookDetailActivity : AppCompatActivity() {
 
         binding.tvMetricPages.text = "${book.jumlahHalaman}\nHalaman"
         binding.tvMetricBorrowers.text = "${book.jumlahPeminjam}\nPeminjam"
-        binding.tvMetricStock.text = "${book.stokTersedia}/${book.stokMaksimal}\nTersedia"
+        binding.tvMetricStock.text = "${book.stokTersedia}/${book.totalStock}\nTersedia"
         binding.tvMetricKilat.text = "${book.stokSesiKilat}\nSlot Kilat"
 
-        binding.tvStockDetailStatus.text = "Ketersediaan Stok Fisik / Lisensi (${book.stokTersedia} dari ${book.stokMaksimal} tersedia)"
-        val progress = if (book.stokMaksimal > 0) (book.stokTersedia * 100 / book.stokMaksimal) else 0
+        binding.tvStockDetailStatus.text = "Stok reguler (${book.stokTersedia} dari ${book.totalStock} tersedia)"
+        val progress = if (book.totalStock > 0) (book.stokTersedia * 100 / book.totalStock) else 0
         binding.pbStock.progress = progress
 
         binding.tvDetailSynopsis.text = book.sinopsis.ifBlank { "Tidak ada sinopsis." }
@@ -537,12 +521,17 @@ class BookDetailActivity : AppCompatActivity() {
             binding.cardQueueActive.visibility = View.VISIBLE
             val isKilatQueue = activeQueue?.tipe == Constants.TIPE_KILAT
             val queueLabel = if (isKilatQueue) "Antrian Sesi Kilat" else "Antrian Reguler"
-            binding.tvUserQueuePosition.text = if (activeQueue?.status == Constants.STATUS_TERSEDIA) {
-                "Giliran Anda telah tiba! Segera klaim buku di menu Rak Buku -> Antrian."
+            val ready = activeQueue?.status == Constants.STATUS_TERSEDIA
+            binding.tvUserQueuePosition.text = if (ready) {
+                getString(R.string.reserved_slot_ready)
             } else {
                 "$queueLabel — Nomor Urut Anda: #${activeQueue?.nomorUrut}"
             }
-            binding.btnBorrowBook.visibility = View.GONE
+            binding.btnBorrowBook.visibility = if (ready) View.VISIBLE else View.GONE
+            if (ready) {
+                binding.btnBorrowBook.setText(if (isKilatQueue) R.string.claim_quick else R.string.claim_regular)
+                binding.btnBorrowBook.setBackgroundColor(getColor(R.color.primary))
+            }
             binding.btnQuickSession.visibility = View.GONE
             binding.tvQueueNotice.visibility = View.GONE
             binding.tvKilatNotice.visibility = View.GONE

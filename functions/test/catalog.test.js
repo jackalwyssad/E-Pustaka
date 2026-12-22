@@ -144,3 +144,121 @@ test('versi media yang tidak bisa dibuka pembaca tidak mengurangi stok', async (
   assert.equal(book().stokTersedia, 1);
   assert.equal(book().jumlahAntrian, 0);
 });
+
+async function oneSlot(max = 1) {
+  const result = await fixture();
+  const { db, book, saved, act, edit } = result;
+  Object.assign(book(), { draft: false, stokMaksimal: max });
+  edit.stokMaksimal = max;
+  db.values.set('bookMedia/' + saved.id, { version: 'v1', totalPages: 4 });
+  await act('owner', 'borrow');
+  const rows = name => [...db.values].filter(([key]) => key.startsWith(name + '/')).map(([, r]) => r);
+  const queue = uid => rows('queue').find(q => q.userId === uid);
+  const alerts = () => rows('libraryAlerts').filter(a => a.event === 'available').map(a => a.uid);
+  return { ...result, queue, alerts };
+}
+
+test('menaikkan batas 1 ke 2 langsung membuka satu pinjaman tanpa antrean', async () => {
+  const { db, book, act, edit } = await oneSlot();
+  const change = { ...edit, stokMaksimal: 2 };
+  const saved = await saveCatalogBook(db, change);
+  assert.equal(book().stokTersedia, 1);
+  assert.equal(book().stokTambahan, 1);
+  await act('second', 'borrow');
+  await saveCatalogBook(db, { ...change, ...saved, judul: 'Revisi' });
+  assert.equal(book().stokTersedia, 0);
+  await assert.rejects(act('third', 'borrow'), { status: 409 });
+});
+
+test('satu pengantre mendapat slot dan satu notifikasi begitu maksimum dinaikkan', async () => {
+  const { db, book, act, edit, queue, alerts } = await oneSlot();
+  await act('first', 'join');
+  const change = { ...edit, stokMaksimal: 2 };
+  const saved = await saveCatalogBook(db, change);
+  assert.equal(queue('first').status, 'tersedia');
+  assert.equal(book().stokTersedia, 0);
+  await assert.rejects(act('late', 'borrow'), { status: 409 });
+  await assert.rejects(saveCatalogBook(db, change), { status: 409 });
+  await assert.rejects(saveCatalogBook(db, { ...edit, ...saved }), { status: 409 });
+  assert.deepEqual(alerts(), ['first']);
+  const { loanId } = await act('first', 'claim', { queueId: queue('first').id });
+  assert.equal(book().jumlahAntrian, 0);
+  await act('first', 'return', { loanId });
+  assert.equal(book().stokTersedia, 1);
+});
+
+test('kenaikan stok awal memprioritaskan antrean reguler meski kilat lebih dulu', async () => {
+  const { db, book, act, edit, queue, alerts } = await oneSlot(2);
+  await act('quick', 'borrow', { tipe: 'kilat' });
+  await act('quick2', 'join', { tipe: 'kilat' });
+  await act('first', 'join');
+  await act('second', 'join');
+  await saveCatalogBook(db, { ...edit, stokAwal: 2 });
+  assert.equal(book().stokTersedia, 0);
+  assert.equal(book().stokSesiKilat, 0);
+  assert.equal(queue('quick2').status, 'menunggu');
+  assert.equal(queue('first').status, 'tersedia');
+  assert.equal(queue('second').status, 'menunggu');
+  await act('first', 'cancel', { queueId: queue('first').id });
+  assert.equal(queue('second').status, 'tersedia');
+  assert.deepEqual(alerts(), ['first', 'second']);
+});
+
+test('menambah stok awal dan maksimum bersamaan tidak menggandakan slot atau reservasi', async () => {
+  const { db, book, act, edit, queue, alerts } = await oneSlot();
+  await act('first', 'join');
+  await act('second', 'join');
+  const change = { ...edit, stokAwal: 2, stokMaksimal: 2 };
+  const saved = await saveCatalogBook(db, change);
+  assert.equal(queue('second').status, 'menunggu');
+  await saveCatalogBook(db, { ...change, ...saved, stokMaksimal: 4 });
+  assert.deepEqual(alerts(), ['first', 'second']);
+  assert.equal(book().stokTersedia, 1);
+  assert.equal(book().jumlahAntrian, 2);
+  assert.equal(book().stokTambahan, 2);
+});
+
+test('tanpa penambahan stok, satu pengantre tetap langsung mendapat buku saat dikembalikan', async () => {
+  const { db, book, act, queue } = await oneSlot(2);
+  const ownerLoan = (await db.collection('loans').get()).docs[0];
+  await act('first', 'join');
+  assert.equal(queue('first').status, 'menunggu');
+  await act('owner', 'return', { loanId: ownerLoan.id });
+  assert.equal(queue('first').status, 'dipinjam');
+  const active = (await db.collection('loans').where('status', '==', 'aktif').get()).docs;
+  assert.deepEqual(active.map(loan => loan.get('userId')), ['first']);
+  assert.equal(book().stokTersedia, 0);
+});
+
+test('kenaikan slot kilat hanya mencadangkan giliran kilat dan tidak mengubah pinjaman reguler', async () => {
+  const { db, book, act, edit, queue, alerts } = await oneSlot();
+  await act('regular', 'join');
+  await act('quick', 'borrow', { tipe: 'kilat' });
+  await act('next', 'join', { tipe: 'kilat' });
+  await saveCatalogBook(db, { ...edit, originalQuick: 0, stokSesiKilat: 1 });
+  assert.equal(queue('regular').status, 'menunggu');
+  assert.equal(queue('next').status, 'tersedia');
+  assert.deepEqual(alerts(), ['next']);
+  await act('next', 'claim', { queueId: queue('next').id });
+  assert.equal(book().stokSesiKilat, 0);
+  assert.equal(book().stokTersedia, 0);
+  assert.equal(book().jumlahAntrian, 1);
+});
+
+test('tidak mengirim giliran palsu bila media hilang ketika stok dinaikkan', async () => {
+  const { db, book, act, edit, saved, queue, alerts } = await oneSlot();
+  await act('first', 'join');
+  db.values.delete('bookMedia/' + saved.id);
+  await assert.rejects(saveCatalogBook(db, { ...edit, stokMaksimal: 2 }), { status: 409 });
+  assert.equal(queue('first').status, 'menunggu');
+  assert.deepEqual(alerts(), []);
+  assert.equal(book().stokMaksimal, 1);
+});
+
+test('menyimpan judul buku lama yang belum memiliki batas tidak membuka slot baru', async () => {
+  const { db, book, edit } = await oneSlot();
+  delete book().stokMaksimal;
+  await saveCatalogBook(db, { ...edit, judul: 'Judul baru', stokMaksimal: 15 });
+  assert.equal(book().stokTersedia, 0);
+  assert.equal(book().stokTambahan ?? 0, 0);
+});

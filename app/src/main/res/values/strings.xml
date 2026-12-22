@@ -5,4 +5,9 @@
     <string name="tab_search">Pencarian</string>
     <string name="tab_bookshelf">Rak Saya</string>
     <string name="tab_profile">Profil</string>
+    <string name="book_stock_create">Stok awal menentukan berapa orang yang bisa meminjam sekaligus. Saat antrean panjang, stok bisa bertambah hingga batas maksimal.</string>
+    <string name="book_stock_edit">Saat ini ada %1$d slot reguler. Naikkan stok awal untuk menambah slot dalam batas yang ada. Jika hanya stok maksimal yang dinaikkan, selisihnya langsung aktif. Pengantre mendapat giliran lebih dulu.</string>
+    <string name="reserved_slot_ready">Giliran Anda tiba. Satu slot sudah disimpan untuk Anda.</string>
+    <string name="claim_quick">Mulai Sesi Kilat</string>
+    <string name="claim_regular">Pinjam Sekarang</string>
 </resources>

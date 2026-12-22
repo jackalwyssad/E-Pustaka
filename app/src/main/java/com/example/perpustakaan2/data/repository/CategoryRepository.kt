@@ -5,6 +5,8 @@ import com.example.perpustakaan2.util.Constants
 import com.example.perpustakaan2.util.DummyData
 import com.example.perpustakaan2.util.UserMessage
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
+import org.json.JSONObject
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -20,11 +22,20 @@ class CategoryRepository(
 ) {
     private val categoriesCollection = firestore.collection(Constants.COLLECTION_CATEGORIES)
 
-    // Pantau daftar kategori secara realtime; gunakan data contoh jika Firestore kosong atau error.
+    private val examples get() = if (EpustakaApi.protectedBuild) emptyList() else DummyData.sampleCategories
+
+    // Form hanya mengambil daftar sekali. Jangan pakai hasil cache kosong saat listener baru dipasang.
+    suspend fun categoriesForEditor(): List<Category> {
+        val source = if (EpustakaApi.protectedBuild) Source.SERVER else Source.DEFAULT
+        return categoriesCollection.get(source).await().documents.map { Category.fromSnapshot(it) }
+            .ifEmpty { examples }
+    }
+
+    // Contoh kategori hanya untuk build lokal.
     fun getCategoriesFlow(): Flow<List<Category>> = callbackFlow {
         val listener = categoriesCollection.addSnapshotListener { snapshot, error ->
             if (error != null) {
-                trySend(DummyData.sampleCategories)
+                trySend(examples)
                 return@addSnapshotListener
             }
             val list = snapshot?.documents?.mapNotNull { doc ->
@@ -32,7 +43,7 @@ class CategoryRepository(
             } ?: emptyList()
 
             if (list.isEmpty()) {
-                trySend(DummyData.sampleCategories)
+                trySend(examples)
             } else {
                 trySend(list)
             }
@@ -71,7 +82,16 @@ class CategoryRepository(
             if (isDuplicateName(cleanName, existing, excludeId = category.id)) {
                 return Result.failure(UserMessage("Kategori \"$cleanName\" sudah ada."))
             }
-            categoriesCollection.document(category.id).set(category.copy(namaKategori = cleanName)).await()
+            if (EpustakaApi.protectedBuild) {
+                EpustakaApi().post("/admin/catalog/category", JSONObject().put("id", category.id).put("name", cleanName))
+            } else {
+                val batch = firestore.batch()
+                val linked = firestore.collection(Constants.COLLECTION_BOOKS)
+                    .whereEqualTo("kategoriId", category.id).get().await()
+                batch.update(categoriesCollection.document(category.id), "namaKategori", cleanName)
+                linked.documents.forEach { batch.update(it.reference, "namaKategori", cleanName) }
+                batch.commit().await()
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -102,7 +122,13 @@ class CategoryRepository(
     // Hapus dokumen kategori dari Firestore berdasarkan ID.
     suspend fun deleteCategory(categoryId: String): Result<Unit> {
         return try {
-            categoriesCollection.document(categoryId).delete().await()
+            if (EpustakaApi.protectedBuild) {
+                EpustakaApi().post("/admin/catalog/category", JSONObject().put("id", categoryId).put("remove", true))
+            } else {
+                if (!firestore.collection(Constants.COLLECTION_BOOKS).whereEqualTo("kategoriId", categoryId)
+                        .limit(1).get().await().isEmpty) throw UserMessage("Kategori masih digunakan buku.")
+                categoriesCollection.document(categoryId).delete().await()
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)

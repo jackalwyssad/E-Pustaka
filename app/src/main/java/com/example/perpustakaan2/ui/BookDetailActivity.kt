@@ -29,8 +29,8 @@ import com.example.perpustakaan2.data.repository.QueueRepository
 import com.example.perpustakaan2.databinding.ActivityBookDetailBinding
 import com.example.perpustakaan2.databinding.DialogReviewBinding
 import com.example.perpustakaan2.util.Constants
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.ListenerRegistration
+import com.example.perpustakaan2.data.model.CatalogBook
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -62,7 +62,6 @@ class BookDetailActivity : AppCompatActivity() {
     private var hasReadWithPlus: Boolean = false
     private var canWriteReview: Boolean = false
     private var isAutoReturningKilat: Boolean = false
-    private var bookDeletedListener: ListenerRegistration? = null
 
     private lateinit var reviewAdapter: ReviewAdapter
 
@@ -72,7 +71,7 @@ class BookDetailActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         bookId = intent.getStringExtra(EXTRA_BOOK_ID) ?: ""
-        if (bookId.isEmpty()) {
+        if (bookId.isBlank() || '/' in bookId) {
             Toast.makeText(this, "Buku tidak ditemukan", Toast.LENGTH_SHORT).show()
             finish()
             return
@@ -81,7 +80,7 @@ class BookDetailActivity : AppCompatActivity() {
         setupToolbar()
         setupReviewsRecyclerView()
         setupButtons()
-        observeData()
+        observeBook()
     }
 
     // Atur tombol kembali dan aksi tambah atau hapus buku dari daftar favorit.
@@ -150,7 +149,6 @@ class BookDetailActivity : AppCompatActivity() {
                                         "Masa pinjam berhasil diperpanjang ${loan.extensionText}!",
                                         Toast.LENGTH_SHORT
                                     ).show()
-                                    refreshBook()
                                 },
                                 onFailure = { e ->
                                     Toast.makeText(
@@ -193,7 +191,6 @@ class BookDetailActivity : AppCompatActivity() {
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 activeLoan = null
-                                refreshBook()
                                 updateLoanAndQueueUI()
                             },
                             onFailure = { e ->
@@ -226,7 +223,6 @@ class BookDetailActivity : AppCompatActivity() {
                         res.fold(
                             onSuccess = {
                                 Toast.makeText(this@BookDetailActivity, "Sesi baca kilat dimulai.", Toast.LENGTH_SHORT).show()
-                                refreshBook()
                             },
                             onFailure = { e ->
                                 Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Sesi Baca Kilat gagal dimulai. Coba lagi."), Toast.LENGTH_LONG).show()
@@ -247,7 +243,6 @@ class BookDetailActivity : AppCompatActivity() {
                                 )
                                 updateLoanAndQueueUI()
                                 Toast.makeText(this@BookDetailActivity, "Anda telah masuk antrian Sesi Kilat (#$queuePos)", Toast.LENGTH_SHORT).show()
-                                refreshBook()
                             },
                             onFailure = { e ->
                                 Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Gagal masuk antrean Baca Kilat. Coba lagi."), Toast.LENGTH_LONG).show()
@@ -276,7 +271,6 @@ class BookDetailActivity : AppCompatActivity() {
                         res.fold(
                             onSuccess = {
                                 Toast.makeText(this@BookDetailActivity, "Buku berhasil dipinjam.", Toast.LENGTH_SHORT).show()
-                                refreshBook()
                             },
                             onFailure = { e ->
                                 Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Buku gagal dipinjam. Coba lagi."), Toast.LENGTH_LONG).show()
@@ -302,7 +296,6 @@ class BookDetailActivity : AppCompatActivity() {
                                 )
                                 updateLoanAndQueueUI()
                                 Toast.makeText(this@BookDetailActivity, "Anda telah masuk dalam antrian peminjaman (#$queuePos)", Toast.LENGTH_SHORT).show()
-                                refreshBook()
                             },
                             onFailure = { e ->
                                 Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Gagal masuk antrean peminjaman. Coba lagi."), Toast.LENGTH_LONG).show()
@@ -326,7 +319,6 @@ class BookDetailActivity : AppCompatActivity() {
                             activeQueue = null
                             updateLoanAndQueueUI()
                             Toast.makeText(this@BookDetailActivity, "Antrian berhasil dibatalkan", Toast.LENGTH_SHORT).show()
-                            refreshBook()
                         },
                         onFailure = { e ->
                             Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Antrean gagal dibatalkan. Coba lagi."), Toast.LENGTH_SHORT).show()
@@ -352,48 +344,40 @@ class BookDetailActivity : AppCompatActivity() {
         }
     }
 
-    // Muat ulang data buku dari repository dan tutup halaman kalau buku sudah dihapus admin.
-    private fun refreshBook() {
+    // Satu listener menangani buku yang sudah hilang sejak awal maupun yang dihapus saat dibuka.
+    private fun observeBook() {
         lifecycleScope.launch {
-            val res = bookRepository.getBookById(bookId)
-            if (res.isSuccess && res.getOrNull() == null) {
-                Toast.makeText(this@BookDetailActivity, "Buku ini telah dihapus oleh Admin.", Toast.LENGTH_SHORT).show()
-                finish()
-                return@launch
-            }
-            res.getOrNull()?.let {
-                currentBook = it
-                bindBook(it)
+            bookRepository.watchCatalogBook(bookId).collectLatest { state ->
+                if (isFinishing || isDestroyed) return@collectLatest
+                when (state) {
+                    is CatalogBook.Available -> {
+                        val firstLoad = currentBook == null
+                        currentBook = state.book
+                        bindBook(state.book)
+                        binding.tvDetailLoading.visibility = View.GONE
+                        binding.detailContent.visibility = View.VISIBLE
+                        binding.btnFavorite.visibility = View.VISIBLE
+                        if (firstLoad) observeData()
+                    }
+                    CatalogBook.Checking -> {
+                        if (currentBook == null) {
+                            delay(5_000)
+                            binding.tvDetailLoading.text = "Menunggu koneksi untuk memuat detail buku."
+                        }
+                    }
+                    CatalogBook.Missing, CatalogBook.Unverified -> {
+                        val message = if (state == CatalogBook.Missing) "Buku ini sudah tidak tersedia."
+                            else "Detail buku belum bisa dimuat. Silakan coba lagi."
+                        Toast.makeText(this@BookDetailActivity, message, Toast.LENGTH_SHORT).show()
+                        finish()
+                    }
+                }
             }
         }
     }
 
-    // Pantau perubahan buku, ulasan, pinjaman aktif, riwayat (syarat ulasan), antrean, dan status favorit.
     private fun observeData() {
         val currentUid = authRepository.currentUser?.uid
-
-        refreshBook()
-
-        // Pantau penghapusan buku secara real-time agar halaman detail ikut tertutup
-        // (termasuk saat pengguna sedang membaca di PdfReaderActivity di atasnya)
-        var bookExistedInFirestore = false
-        bookDeletedListener = FirebaseFirestore.getInstance()
-            .collection(Constants.COLLECTION_BOOKS)
-            .document(bookId)
-            .addSnapshotListener { snapshot, error ->
-                if (error == null && snapshot != null) {
-                    if (snapshot.exists()) {
-                        bookExistedInFirestore = true
-                        val updatedBook = Book.fromSnapshot(snapshot)
-                        currentBook = updatedBook
-                        bindBook(updatedBook)
-                    } else if (bookExistedInFirestore) {
-                        if (!isFinishing && !isDestroyed) {
-                            finish()
-                        }
-                    }
-                }
-            }
 
         lifecycleScope.launch {
             bookRepository.getReviewsFlow(bookId).collectLatest { reviews ->
@@ -509,7 +493,7 @@ class BookDetailActivity : AppCompatActivity() {
                         try {
                             loanRepository.returnIfDue(loan.id)
                             activeLoan = null
-                            refreshBook()
+                            updateLoanAndQueueUI()
                         } finally {
                             isAutoReturningKilat = false
                         }
@@ -664,7 +648,6 @@ class BookDetailActivity : AppCompatActivity() {
                     res.fold(
                         onSuccess = {
                             Toast.makeText(this@BookDetailActivity, if (isEdit) "Ulasan diperbarui" else "Ulasan berhasil dikirim", Toast.LENGTH_SHORT).show()
-                            refreshBook()
                         },
                         onFailure = { e ->
                             Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Ulasan gagal disimpan. Coba lagi."), Toast.LENGTH_LONG).show()
@@ -688,7 +671,6 @@ class BookDetailActivity : AppCompatActivity() {
                     res.fold(
                         onSuccess = {
                             Toast.makeText(this@BookDetailActivity, "Ulasan berhasil dihapus", Toast.LENGTH_SHORT).show()
-                            refreshBook()
                         },
                         onFailure = { e ->
                             Toast.makeText(this@BookDetailActivity, Constants.translateError(e, "Ulasan gagal dihapus. Coba lagi."), Toast.LENGTH_SHORT).show()
@@ -707,10 +689,9 @@ class BookDetailActivity : AppCompatActivity() {
         binding.tvReviewEligibilityNotice.visibility = if (canWriteReview) View.GONE else View.VISIBLE
     }
 
-    // Segarkan data buku, status aktif E-Pustaka Plus, dan cek riwayat baca Plus untuk syarat ulasan.
+    // Segarkan status aktif E-Pustaka Plus, dan cek riwayat baca Plus untuk syarat ulasan.
     override fun onResume() {
         super.onResume()
-        refreshBook()
         if (EpustakaApi.configured && authRepository.currentUser != null) {
             val api = EpustakaApi()
             lifecycleScope.launch {
@@ -725,20 +706,8 @@ class BookDetailActivity : AppCompatActivity() {
                     binding.btnPlusRead.visibility = View.GONE
                 }
                 try {
-                    val history = api.get("/reader/history").optJSONArray("books")
-                    var readViaPlus = false
-                    if (history != null) {
-                        for (i in 0 until history.length()) {
-                            if (history.optJSONObject(i)?.optString("id") == bookId) {
-                                readViaPlus = true
-                                break
-                            }
-                        }
-                    }
-                    if (readViaPlus) {
-                        hasReadWithPlus = true
-                        updateReviewEligibility()
-                    }
+                    hasReadWithPlus = api.get("/reader/$bookId/review-eligibility").getBoolean("readWithPlus")
+                    updateReviewEligibility()
                 } catch (error: kotlinx.coroutines.CancellationException) {
                     throw error
                 } catch (_: Exception) {
@@ -746,11 +715,5 @@ class BookDetailActivity : AppCompatActivity() {
                 }
             }
         }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        bookDeletedListener?.remove()
-        bookDeletedListener = null
     }
 }

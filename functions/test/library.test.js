@@ -9,6 +9,7 @@ import { watchSchedule, nextLoanTime } from '../library-scheduler.js';
 
 function library() {
   const db = new MemoryDb();
+  db.values.set('bookMedia/b', { version: 'v1', totalPages: 10 });
   db.values.set('books/b', { judul: 'Bumi', stokTersedia: 1, stokAwal: 1, stokSesiKilat: 1 });
   return db;
 }

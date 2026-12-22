@@ -7,6 +7,13 @@ export const MAX_QRIS_TOTAL = 10_000_000;
 export const PERIOD = 30 * DAY;
 export const LOAN_OPEN = ['aktif', 'diperpanjang'];
 
+// Peminjaman dan pembaca harus menerima metadata publikasi yang sama.
+export function isMediaReady(media) {
+  const total = media.get('totalPages');
+  const version = media.get('version');
+  return Number.isInteger(total) && total > 0 && typeof version === 'string' && /^[\w-]{1,100}$/.test(version);
+}
+
 // Hitung ulang rentang masa aktif Plus (startsAt dan endsAt) dari daftar transaksi lunas yang tidak direfund penuh.
 export function creditPeriods(payments) {
   const eligible = payments.filter(item =>

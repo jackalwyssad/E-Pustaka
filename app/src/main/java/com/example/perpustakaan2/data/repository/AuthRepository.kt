@@ -28,9 +28,6 @@ class AuthRepository(
             val authResult = auth.createUserWithEmailAndPassword(email, pass).await()
             val firebaseUser = authResult.user ?: throw UserMessage("Pendaftaran akun gagal dibuat.")
 
-            // Kirim link verifikasi ke Gmail
-            firebaseUser.sendEmailVerification().await()
-
             // Simpan profil awal di Firestore
             val user = User(
                 id = firebaseUser.uid,
@@ -44,9 +41,14 @@ class AuthRepository(
                 .set(user)
                 .await()
 
+            firebaseUser.sendEmailVerification().await()
             Result.success("Pendaftaran berhasil! Silakan periksa inbox/spam email $email untuk mengklik link verifikasi sebelum login.")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
+        } finally {
+            auth.signOut()
         }
     }
 
@@ -122,7 +124,11 @@ class AuthRepository(
             }
 
             Result.success(user)
+        } catch (e: CancellationException) {
+            auth.signOut()
+            throw e
         } catch (e: Exception) {
+            auth.signOut()
             Result.failure(e)
         }
     }

@@ -4,10 +4,17 @@ import com.example.perpustakaan2.util.UserMessage
 import android.content.Context
 import android.net.Uri
 import com.example.perpustakaan2.data.model.Book
+import com.example.perpustakaan2.data.model.CatalogBook
+import com.example.perpustakaan2.data.model.catalogBook
 import com.example.perpustakaan2.data.model.Review
 import com.example.perpustakaan2.util.Constants
 import com.example.perpustakaan2.util.DummyData
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
@@ -18,6 +25,7 @@ import kotlinx.coroutines.tasks.await
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import org.json.JSONObject
 
 /**
  * Kelola katalog buku, ulasan dan rating, favorit pengguna, stok dinamis, serta penyalinan berkas lokal.
@@ -34,19 +42,35 @@ class BookRepository(
     private val favoritesCollection = firestore.collection(Constants.COLLECTION_FAVORITES)
     private val usersCollection = firestore.collection(Constants.COLLECTION_USERS)
 
-    // Pantau daftar buku secara realtime; pakai DummyData jika koleksi masih kosong atau gagal dimuat.
-    fun getBooksFlow(): Flow<List<Book>> = callbackFlow {
+    // Gunakan status katalog yang sama di riwayat, rak Plus, dan halaman detail.
+    internal fun watchCatalogBook(bookId: String): Flow<CatalogBook> =
+        booksCollection.document(bookId).snapshots(MetadataChanges.INCLUDE)
+            .map { doc ->
+                val book = when {
+                    doc.getBoolean("draft") == true -> null
+                    doc.exists() -> Book.fromSnapshot(doc)
+                    else -> sampleBooks.find { it.id == bookId }
+                }
+                catalogBook(book, doc.metadata.isFromCache || doc.metadata.hasPendingWrites())
+            }
+            .distinctUntilChanged()
+            .catch { emit(CatalogBook.Unverified) }
+
+    private val sampleBooks get() = if (EpustakaApi.protectedBuild) emptyList() else DummyData.sampleBooks
+
+    // Pantau daftar buku secara realtime; buku contoh hanya untuk build lokal.
+    fun getBooksFlow(includeDrafts: Boolean = false): Flow<List<Book>> = callbackFlow {
         val listener = booksCollection.addSnapshotListener { snapshot, error ->
             if (error != null) {
-                trySend(DummyData.sampleBooks)
+                trySend(sampleBooks)
                 return@addSnapshotListener
             }
             val list = snapshot?.documents?.mapNotNull { doc ->
-                Book.fromSnapshot(doc)
+                Book.fromSnapshot(doc).takeIf { includeDrafts || !it.draft }
             } ?: emptyList()
 
             if (list.isEmpty()) {
-                trySend(DummyData.sampleBooks)
+                trySend(sampleBooks)
             } else {
                 trySend(list.sortedByDescending { it.tanggalUpload })
             }
@@ -54,16 +78,16 @@ class BookRepository(
         awaitClose { listener.remove() }
     }
 
-    // Ambil detail satu buku dari Firestore dengan fallback ke DummyData jika belum tersedia di server.
+    // Ambil detail satu buku dari Firestore dengan fallback buku contoh khusus build lokal.
     suspend fun getBookById(bookId: String): Result<Book> {
         return try {
             val doc = booksCollection.document(bookId).get().await()
             val book = if (doc.exists()) Book.fromSnapshot(doc)
-                else DummyData.sampleBooks.find { it.id == bookId }
+                else sampleBooks.find { it.id == bookId }
                 ?: throw UserMessage("Buku tidak ditemukan")
             Result.success(book)
         } catch (e: Exception) {
-            val dummy = DummyData.sampleBooks.find { it.id == bookId }
+            val dummy = sampleBooks.find { it.id == bookId }
             if (dummy != null) Result.success(dummy)
             else Result.failure(e)
         }
@@ -129,13 +153,41 @@ class BookRepository(
         }
     }
 
-    // Timpa dokumen buku sesuai hasil perubahan dari form admin.
-    suspend fun updateBook(book: Book): Result<Unit> {
-        return try {
-            booksCollection.document(book.id).set(book).await()
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
+    // Server memeriksa versi katalog dan menjaga stok serta statistik terbaru.
+    suspend fun saveBook(book: Book, original: Book?): Result<Book> = runCatching {
+        if (EpustakaApi.protectedBuild) {
+            val request = JSONObject().put("id", book.id)
+                .put("judul", book.judul).put("penulis", book.penulis)
+                .put("sinopsis", book.sinopsis).put("urlSampul", book.urlSampul)
+                .put("kategoriId", book.kategoriId)
+                .put("stokAwal", book.stokAwal).put("stokMaksimal", book.stokMaksimal)
+                .put("stokSesiKilat", book.stokSesiKilat)
+                .put("originalQuick", original?.stokSesiKilat)
+                .put("catalogRevision", original?.catalogRevision ?: 0L)
+            val saved = EpustakaApi().post("/admin/catalog/book", request)
+            book.copy(id = saved.getString("id"), catalogRevision = saved.getLong("catalogRevision"),
+                draft = original?.draft ?: true)
+        } else if (original == null) {
+            book.copy(id = addBook(book).getOrThrow())
+        } else {
+            val ref = booksCollection.document(book.id)
+            firestore.runTransaction { tx ->
+                val doc = tx.get(ref)
+                if (!doc.exists()) throw UserMessage("Buku sudah tidak tersedia.")
+                val latest = Book.fromSnapshot(doc)
+                val available = latest.stokTersedia + book.stokAwal - original.stokAwal
+                if (available < 0 || latest.stokAwal != original.stokAwal ||
+                    (book.stokSesiKilat != original.stokSesiKilat && latest.stokSesiKilat != original.stokSesiKilat)
+                ) throw UserMessage("Stok berubah. Buka kembali form.")
+                val quick = if (book.stokSesiKilat == original.stokSesiKilat) latest.stokSesiKilat else book.stokSesiKilat
+                tx.update(ref, mapOf(
+                    "judul" to book.judul, "penulis" to book.penulis, "sinopsis" to book.sinopsis,
+                    "urlSampul" to book.urlSampul, "urlPdf" to book.urlPdf, "jumlahHalaman" to book.jumlahHalaman,
+                    "kategoriId" to book.kategoriId, "namaKategori" to book.namaKategori, "stokAwal" to book.stokAwal,
+                    "stokMaksimal" to book.stokMaksimal, "stokTersedia" to available, "stokSesiKilat" to quick
+                ))
+                book.copy(stokTersedia = available, stokSesiKilat = quick)
+            }.await()
         }
     }
 
@@ -285,17 +337,7 @@ class BookRepository(
 
             val hasReadWithPlus = if (!hasBorrowed && EpustakaApi.configured) {
                 try {
-                    val books = EpustakaApi().get("/reader/history").optJSONArray("books")
-                    var found = false
-                    if (books != null) {
-                        for (i in 0 until books.length()) {
-                            if (books.optJSONObject(i)?.optString("id") == review.bookId) {
-                                found = true
-                                break
-                            }
-                        }
-                    }
-                    found
+                    EpustakaApi().get("/reader/${review.bookId}/review-eligibility").getBoolean("readWithPlus")
                 } catch (_: Exception) {
                     false
                 }

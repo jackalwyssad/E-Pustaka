@@ -29,6 +29,11 @@ import com.example.perpustakaan2.ui.BookDetailActivity
 import com.example.perpustakaan2.ui.MainActivity
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
+import com.example.perpustakaan2.util.Constants
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -100,7 +105,21 @@ class HomeFragment : Fragment() {
     // Tangani pull-to-refresh, pintasan pencarian, lihat semua kategori, dan lihat semua buku populer.
     private fun setupListeners() {
         binding.swipeRefresh.setOnRefreshListener {
-            binding.swipeRefresh.isRefreshing = false
+            viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    // Hasil dari server memperbarui daftar melalui listener yang sudah terpasang.
+                    val db = FirebaseFirestore.getInstance()
+                    refreshGreeting()
+                    db.collection(Constants.COLLECTION_CATEGORIES).get(Source.SERVER).await()
+                    db.collection(Constants.COLLECTION_BOOKS).get(Source.SERVER).await()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    android.widget.Toast.makeText(requireContext(), "Belum bisa menyegarkan katalog.", android.widget.Toast.LENGTH_SHORT).show()
+                } finally {
+                    _binding?.swipeRefresh?.isRefreshing = false
+                }
+            }
         }
 
         binding.cardSearchShortcut.setOnClickListener {
@@ -116,22 +135,17 @@ class HomeFragment : Fragment() {
         }
     }
 
-    // Muat profil pengguna untuk sapaan dan streak, lalu pantau kategori dan daftar buku secara real-time.
+    private suspend fun refreshGreeting() {
+        val current = authRepository.currentUser ?: return
+        val name = authRepository.getUserProfile(current.uid).getOrNull()?.nama
+        _binding?.tvGreeting?.text = "Halo, ${name?.takeIf { it.isNotBlank() } ?: current.displayName ?: "Pembaca"}"
+    }
+
     private fun observeData() {
         val currentUser = authRepository.currentUser
         if (currentUser != null) {
             observeStreak(currentUser.uid, binding.ivStreak, binding.tvStreakDays)
-            viewLifecycleOwner.lifecycleScope.launch {
-                val res = authRepository.getUserProfile(currentUser.uid)
-                res.fold(
-                    onSuccess = { user ->
-                        binding.tvGreeting.text = "Halo, ${user.nama.ifBlank { "Pembaca" }}"
-                    },
-                    onFailure = {
-                        binding.tvGreeting.text = "Halo, ${currentUser.displayName ?: "Pembaca"}"
-                    }
-                )
-            }
+            viewLifecycleOwner.lifecycleScope.launch { refreshGreeting() }
         } else {
             binding.tvGreeting.text = "Halo, Tamu"
             binding.tvStreakDays.text = "0 Hari"
@@ -140,6 +154,10 @@ class HomeFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             categoryRepository.getCategoriesFlow().collectLatest { categories ->
                 allCategories = categories
+                if (categories.none { it.id == selectedCategoryId }) {
+                    selectedCategoryId = null
+                    filterBooks()
+                }
                 categoryAdapter.submitList(categories, selectedCategoryId)
                 updateCollectionHeading()
             }

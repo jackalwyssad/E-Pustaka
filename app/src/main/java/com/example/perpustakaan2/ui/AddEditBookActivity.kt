@@ -31,13 +31,11 @@ import com.example.perpustakaan2.data.repository.EpustakaApi
 import com.example.perpustakaan2.databinding.ActivityAddEditBookBinding
 import com.example.perpustakaan2.util.CloudUploader
 import com.example.perpustakaan2.util.PdfRendererHelper
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -100,6 +98,7 @@ class AddEditBookActivity : AppCompatActivity() {
 
         setupToolbar()
         setupListeners()
+        setUploadProgress(true, "Memuat data buku...")
         loadCategoriesAndBook()
     }
 
@@ -188,16 +187,23 @@ class AddEditBookActivity : AppCompatActivity() {
     // Muat daftar kategori ke spinner, lalu isi field form kalau sedang mode edit.
     private fun loadCategoriesAndBook() {
         lifecycleScope.launch {
-            val cats = categoryRepository.getCategoriesFlow().firstOrNull() ?: emptyList()
+            val cats = try {
+                categoryRepository.categoriesForEditor()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(this@AddEditBookActivity, "Kategori gagal dimuat. Periksa koneksi lalu coba lagi.", Toast.LENGTH_LONG).show()
+                finish()
+                return@launch
+            }
             categoryList = cats
             val names = cats.map { it.namaKategori }
-            val displayNames = if (names.isEmpty()) {
-                listOf("Teknologi", "Bisnis", "Sains", "Fiksi", "Pengembangan Diri")
-            } else {
-                names
+            if (names.isEmpty()) {
+                Toast.makeText(this@AddEditBookActivity, "Belum ada kategori. Buat kategori dahulu.", Toast.LENGTH_LONG).show()
+                finish()
+                return@launch
             }
-
-            val adapter = ArrayAdapter(this@AddEditBookActivity, R.layout.item_spinner_selected, displayNames).apply {
+            val adapter = ArrayAdapter(this@AddEditBookActivity, R.layout.item_spinner_selected, names).apply {
                 setDropDownViewResource(R.layout.item_spinner_dropdown)
             }
             binding.spCategory.adapter = adapter
@@ -205,11 +211,15 @@ class AddEditBookActivity : AppCompatActivity() {
             if (!editingBookId.isNullOrBlank()) {
                 val bookRes = bookRepository.getBookById(editingBookId!!)
                 val book = bookRes.getOrNull()
-                if (book != null) {
-                    existingBook = book
-                    bindExistingBook(book)
+                if (book == null) {
+                    Toast.makeText(this@AddEditBookActivity, "Buku tidak bisa dimuat. Coba lagi.", Toast.LENGTH_SHORT).show()
+                    finish()
+                    return@launch
                 }
+                existingBook = book
+                bindExistingBook(book)
             }
+            setUploadProgress(false)
         }
     }
 
@@ -219,11 +229,12 @@ class AddEditBookActivity : AppCompatActivity() {
         binding.etBookAuthor.setText(book.penulis)
         binding.etBookSynopsis.setText(book.sinopsis)
         binding.etBookPages.setText(book.jumlahHalaman.toString())
-        binding.etBookInitialStock.setText(book.stokTersedia.toString())
+        binding.etBookInitialStock.setText(book.stokAwal.toString())
         binding.etBookMaxStock.setText(book.stokMaksimal.toString())
         binding.etBookKilatStock.setText(book.stokSesiKilat.toString())
 
-        val catIndex = categoryList.indexOfFirst { it.id == book.kategoriId || it.namaKategori == book.namaKategori }
+        val catIndex = categoryList.indexOfFirst { it.id == book.kategoriId }.takeIf { it >= 0 }
+            ?: categoryList.indexOfFirst { it.namaKategori == book.namaKategori }
         if (catIndex >= 0) binding.spCategory.setSelection(catIndex)
 
         binding.btnChangeCoverInEdit.visibility = View.VISIBLE
@@ -236,27 +247,9 @@ class AddEditBookActivity : AppCompatActivity() {
         }
 
         if (EpustakaApi.protectedBuild) {
-            lifecycleScope.launch {
-                try {
-                    val media = FirebaseFirestore.getInstance()
-                        .collection("bookMedia")
-                        .document(book.id)
-                        .get()
-                        .await()
-                    val totalPages = media.getLong("totalPages")?.toInt() ?: 0
-                    if (media.exists() && totalPages > 0) {
-                        binding.tvPdfStatus.text = "PDF privat terpasang ($totalPages halaman)"
-                        binding.btnChoosePdf.text = "Ganti File PDF"
-                        binding.tvPdfPageNotice.visibility = View.VISIBLE
-                        binding.tvPdfPageNotice.text = "Anda dapat memilih file PDF baru untuk mengganti isi halaman di server."
-                    } else {
-                        binding.tvPdfStatus.text = "Belum ada PDF diterbitkan di server"
-                        binding.btnChoosePdf.text = "Pilih File PDF"
-                    }
-                } catch (_: Exception) {
-                    binding.tvPdfStatus.text = "PDF privat (siap unggah)"
-                }
-            }
+            binding.tvPdfStatus.text = if (book.draft) "Draf. Pilih PDF untuk menerbitkan buku."
+                else "PDF privat. Pilih file baru untuk mengganti isi buku."
+            binding.btnChoosePdf.text = if (book.draft) "Pilih File PDF" else "Ganti File PDF"
         } else if (book.urlPdf.isNotBlank()) {
             pdfPathOrUrl = book.urlPdf
             binding.etPdfUrl.setText(book.urlPdf)
@@ -270,6 +263,9 @@ class AddEditBookActivity : AppCompatActivity() {
         binding.layoutUploadProgress.visibility = if (isLoading) View.VISIBLE else View.GONE
         binding.tvUploadProgress.text = message
         binding.btnSaveBook.isEnabled = !isLoading
+        binding.btnHeaderActionIcon.isEnabled = !isLoading
+        binding.btnChangeCoverInEdit.isEnabled = !isLoading
+        binding.btnCancelOrReset.isEnabled = !isLoading
         binding.cardPickCover.isEnabled = !isLoading
         binding.btnChoosePdf.isEnabled = !isLoading
         binding.cardPickPdf.isEnabled = !isLoading
@@ -617,6 +613,12 @@ class AddEditBookActivity : AppCompatActivity() {
 
     // Validasi input, simpan metadata buku ke Firestore, lalu terbitkan PDF privat ke EpustakaApi jika ada.
     private fun saveBook() {
+        if (!binding.btnSaveBook.isEnabled) return
+        if (EpustakaApi.protectedBuild && (existingBook == null || existingBook?.draft == true) &&
+            pendingProtectedPdfFile?.isFile != true) {
+            Toast.makeText(this, "Pilih file PDF sebelum menerbitkan buku.", Toast.LENGTH_SHORT).show()
+            return
+        }
         val title = binding.etBookTitle.text.toString().trim()
         val author = binding.etBookAuthor.text.toString().trim()
         val synopsis = binding.etBookSynopsis.text.toString().trim()
@@ -631,13 +633,21 @@ class AddEditBookActivity : AppCompatActivity() {
         }
 
         val pages = pagesStr.toIntOrNull() ?: 100
-        val stock = stockStr.toIntOrNull() ?: 5
-        val maxStock = maxStockStr.toIntOrNull() ?: stock
-        val kilat = kilatStr.toIntOrNull() ?: 3
+        val stock = stockStr.ifBlank { "5" }.toIntOrNull() ?: -1
+        val maxStock = maxStockStr.ifBlank { stock.toString() }.toIntOrNull() ?: -1
+        val kilat = kilatStr.ifBlank { "3" }.toIntOrNull() ?: -1
+        if (stock < 0 || maxStock < stock || kilat < 0) {
+            Toast.makeText(this, "Periksa stok awal, maksimum, dan sesi kilat.", Toast.LENGTH_SHORT).show()
+            return
+        }
 
-        val selectedCatName = binding.spCategory.selectedItem?.toString() ?: "Teknologi"
-        val selectedCat = categoryList.find { it.namaKategori == selectedCatName }
-        val categoryId = selectedCat?.id ?: ""
+        val selectedCat = categoryList.getOrNull(binding.spCategory.selectedItemPosition)
+        if (selectedCat == null) {
+            Toast.makeText(this, "Pilih kategori.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val selectedCatName = selectedCat.namaKategori
+        val categoryId = selectedCat.id
 
         val inputPdf = binding.etPdfUrl.text.toString().trim()
         val finalPdfUrl = when {
@@ -665,20 +675,13 @@ class AddEditBookActivity : AppCompatActivity() {
             stokSesiKilat = kilat
         )
 
-        binding.btnSaveBook.isEnabled = false
+        setUploadProgress(true, "Menyimpan buku...")
         lifecycleScope.launch {
-            val isNew = editingBookId.isNullOrBlank()
-            val savedIdRes: Result<String> = if (isNew) {
-                bookRepository.addBook(bookToSave)
-            } else {
-                val id = editingBookId!!
-                bookRepository.updateBook(bookToSave).map { id }
-            }
-
-            savedIdRes.fold(
-                onSuccess = { savedBookId ->
+            bookRepository.saveBook(bookToSave, existingBook).fold(
+                onSuccess = { saved ->
+                    val savedBookId = saved.id
                     editingBookId = savedBookId
-                    existingBook = bookToSave.copy(id = savedBookId)
+                    existingBook = saved
 
                     val pendingPdf = pendingProtectedPdfFile
                     if (EpustakaApi.protectedBuild && pendingPdf != null && pendingPdf.exists()) {
@@ -708,13 +711,13 @@ class AddEditBookActivity : AppCompatActivity() {
                             setUploadProgress(false)
                         }
                     } else {
-                        binding.btnSaveBook.isEnabled = true
+                        setUploadProgress(false)
                         Toast.makeText(this@AddEditBookActivity, "Buku berhasil disimpan!", Toast.LENGTH_SHORT).show()
                         finish()
                     }
                 },
                 onFailure = { e ->
-                    binding.btnSaveBook.isEnabled = true
+                    setUploadProgress(false)
                     Toast.makeText(this@AddEditBookActivity, Constants.translateError(e, "Buku gagal disimpan. Coba lagi."), Toast.LENGTH_LONG).show()
                 }
             )

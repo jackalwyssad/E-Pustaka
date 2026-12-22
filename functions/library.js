@@ -1,7 +1,7 @@
 // Logika transaksi peminjaman buku, sesi kilat, perpanjangan, pengembalian, dan antrean di Firestore.
 // Dipanggil oleh POST /library/action di http-api.js serta cron settleOverdueLoans di index.js dan local-server.js.
 import { demoFor, loadDemo } from './loan-demo.js';
-import { DAY, LOAN_OPEN } from './domain.js';
+import { DAY, LOAN_OPEN, isMediaReady } from './domain.js';
 
 const OPEN_QUEUE = ['menunggu', 'tersedia'];
 const idValid = value => typeof value === 'string' && /^[\w-]{1,120}$/.test(value);
@@ -81,13 +81,24 @@ export async function libraryAction(db, user, input) {
       fail('Buku tidak ditemukan.', 404);
     }
     const type = typeOf(loan?.data() || entry?.data() || input);
+    const needsMedia = !returning && action !== 'cancel';
     const stockField = stockKey(type);
     const stock = Number(book.get(stockField) || 0);
     const waiting = (await tx.get(queues.where('bookId', '==', bookId)))
       .docs.filter(doc => OPEN_QUEUE.includes(doc.get('status')))
-      .sort((a, b) => queueTime(a) - queueTime(b) || a.id.localeCompare(b.id));
+      .sort((a, b) => queueTime(a) - queueTime(b) || a.get('nomorUrut') - b.get('nomorUrut') || a.id.localeCompare(b.id));
     const sameType = waiting.filter(doc => typeOf(doc.data()) === type);
     const count = waiting.length;
+    const ready = (needsMedia || (returning && sameType.length > 0)) &&
+      book.get('draft') !== true && isMediaReady(await tx.get(db.collection('bookMedia').doc(bookId)));
+    if (!ready && needsMedia) fail('Halaman buku ini sedang disiapkan.');
+    const renumber = removed => {
+      let position = 0;
+      for (const doc of sameType) {
+        if (removed.includes(doc.id)) continue;
+        if (doc.get('nomorUrut') !== ++position) tx.update(doc.ref, { nomorUrut: position });
+      }
+    };
 
     // Perpanjangan hanya berlaku 1 kali untuk pinjaman reguler aktif tanpa antrean menunggu.
     if (action === 'extend') {
@@ -106,22 +117,33 @@ export async function libraryAction(db, user, input) {
       if (sameType.some(doc => doc.get('userId') === uid)) fail('Anda sudah terdaftar dalam antrean.');
       const newEntry = queues.doc();
       const number = sameType.length + 1;
-      const canReserve = stock > 0 && !sameType.some(doc => doc.get('status') === 'menunggu');
       const profile = book.data();
-      let nextStock = stock - Number(canReserve);
-      const startingStock = Number(profile.stokAwal || 0);
-      if (type === 'pinjam' && count + 1 > startingStock * 2) {
-        const configuredMax = Number(profile.stokMaksimal || startingStock);
-        const expanded = Math.min(configuredMax, startingStock + Math.floor((count + 1 - startingStock * 2) / 3));
-        nextStock = Math.max(nextStock, expanded - Math.max(0, startingStock - nextStock));
+      const initial = Number(profile.stokAwal || 0);
+      const max = Number(profile.stokMaksimal || initial);
+      const target = Math.min(Math.max(0, max - initial), Math.max(0, Math.floor((number - initial * 2) / 3)));
+      const extra = type === 'pinjam' ? Math.max(0, target - (profile.stokTambahan || 0)) : 0;
+      let nextStock = stock + extra;
+      // Stok tambahan menjadi reservasi pengantre paling awal, tidak dijual sebagai slot bebas.
+      for (const doc of sameType) {
+        if (nextStock <= 0) break;
+        if (doc.get('status') !== 'menunggu') continue;
+        tx.update(doc.ref, { status: 'tersedia' });
+        alert(tx, db, 'available', doc.id, doc.data(), now);
+        nextStock--;
       }
+      renumber([]);
+      const canReserve = nextStock > 0;
+      if (canReserve) nextStock--;
       const queued = {
         id: newEntry.id, userId: uid, bookId, judulBuku: profile.judul || '', urlSampul: profile.urlSampul || '',
         nomorUrut: number, tanggalDaftar: now, status: canReserve ? 'tersedia' : 'menunggu', tipe: type
       };
       tx.create(newEntry, queued);
       alert(tx, db, canReserve ? 'available' : 'queued', newEntry.id, queued, now);
-      tx.update(book.ref, { jumlahAntrian: count + 1, [stockField]: nextStock });
+      tx.update(book.ref, {
+        jumlahAntrian: count + 1, [stockField]: nextStock,
+        ...(extra > 0 && { stokTambahan: target })
+      });
       return { number };
     }
     // Batalkan antrean; bila posisinya sedang tersedia, alihkan ke pengantre berikutnya atau kembalikan ke stok.
@@ -134,19 +156,23 @@ export async function libraryAction(db, user, input) {
       }
       const free = entry.get('status') === 'tersedia' && !next;
       tx.delete(entry.ref);
+      renumber([entry.id]);
       tx.update(book.ref, { jumlahAntrian: count - 1, ...(free && { [stockField]: stock + 1 }) });
       return { ok: true };
     }
     // Kembalikan buku; jika ada pengantre yang memenuhi syarat pinjam, langsung buat pinjaman otomatis untuknya.
     if (returning) {
       let next;
-      for (const candidate of sameType.filter(doc => doc.get('status') === 'menunggu')) {
+      for (const candidate of sameType) {
+        if (!ready) break;
+        if (candidate.get('status') !== 'menunggu') continue;
         const candidateUid = candidate.get('userId');
         if (!idValid(candidateUid)) continue;
         const borrower = await readBorrower(db, tx, loans, candidateUid, now);
         if (canBorrow(borrower.existing, bookId, type)) {
           next = candidate;
           await writeLoan(tx, db, borrower.guard, book, candidateUid, type, now, candidate.id);
+          renumber([candidate.id]);
           tx.update(candidate.ref, { status: 'dipinjam', tanggalDipinjamOtomatis: now });
           break;
         }
@@ -164,9 +190,14 @@ export async function libraryAction(db, user, input) {
     const { guard, existing } = await readBorrower(db, tx, loans, uid, now);
     if (!canBorrow(existing, bookId, type)) fail('Buku ini sudah aktif atau batas pinjaman tercapai.');
     if (action === 'claim' && entry.get('status') !== 'tersedia') fail('Giliran Anda belum tersedia.');
+    const firstWaiting = sameType.find(doc => doc.get('status') === 'menunggu');
+    if (action === 'borrow' && firstWaiting && firstWaiting.get('userId') !== uid) {
+      fail('Buku ini masih memiliki antrean.');
+    }
     if (action === 'borrow' && stock <= 0) fail('Stok habis. Silakan masuk antrean.');
     const newLoan = await writeLoan(tx, db, guard, book, uid, type, now);
     const ownWaiting = action === 'claim' ? [entry] : sameType.filter(doc => doc.get('userId') === uid);
+    renumber(ownWaiting.map(doc => doc.id));
     let released = 0;
     for (const doc of ownWaiting) {
       if (action === 'borrow' && doc.get('status') === 'tersedia') released++;

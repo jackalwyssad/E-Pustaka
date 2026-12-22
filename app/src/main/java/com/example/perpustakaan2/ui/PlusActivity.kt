@@ -293,6 +293,8 @@ class PlusActivity : AppCompatActivity() {
                         val latestOrder = api.get("/plus/order/$orderId")
                         val changed = latestOrder.optString("status") != order.optString("status") ||
                             latestOrder.optString("qrUrl") != order.optString("qrUrl") ||
+                            latestOrder.optString("proofRejectedReason") != order.optString("proofRejectedReason") ||
+                            latestOrder.optLong("proofUploadedAt") != order.optLong("proofUploadedAt") ||
                             latestOrder.optLong("totalAmount") != order.optLong("totalAmount")
                         if (changed) {
                             state = api.get("/plus")

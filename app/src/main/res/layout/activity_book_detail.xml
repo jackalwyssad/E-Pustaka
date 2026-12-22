@@ -24,6 +24,7 @@
 
             <ImageView
                 android:id="@+id/btnFavorite"
+                android:visibility="gone"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:layout_gravity="end"
@@ -38,7 +39,20 @@
         </com.google.android.material.appbar.MaterialToolbar>
     </com.google.android.material.appbar.AppBarLayout>
 
+    <TextView
+        android:id="@+id/tvDetailLoading"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:padding="24dp"
+        android:text="Memuat detail buku..."
+        android:textColor="@color/text_secondary"
+        android:textSize="15sp" />
+
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/detailContent"
+        android:visibility="gone"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:fillViewport="true"
@@ -80,7 +94,7 @@
                 android:gravity="center"
                 android:letterSpacing="-0.01"
                 android:lineSpacingExtra="3dp"
-                android:text="Judul Buku Lengkap"
+                tools:text="Judul Buku Lengkap"
                 android:textColor="@color/text_primary"
                 android:textSize="22sp"
                 android:textStyle="bold" />
@@ -91,7 +105,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:gravity="center"
-                android:text="Andrea Hirata"
+                tools:text="Andrea Hirata"
                 android:textColor="@color/primary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -116,7 +130,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="5dp"
-                    android:text="4.8"
+                    tools:text="4.8"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -126,7 +140,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="5dp"
-                    android:text="(12.5k ulasan)"
+                    tools:text="(12.5k ulasan)"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -162,7 +176,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:lineSpacingExtra="4dp"
-                        android:text="Sinopsis dan latar belakang cerita buku..."
+                        tools:text="Sinopsis dan latar belakang cerita buku..."
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
 
@@ -188,7 +202,7 @@
                             android:id="@+id/tvDetailCategory"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text=": Novel"
+                            tools:text=": Novel"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -211,7 +225,7 @@
                             android:id="@+id/tvMetricPages"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text=": 250 Halaman"
+                            tools:text=": 250 Halaman"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -336,7 +350,7 @@
                             android:id="@+id/tvUserQueuePosition"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Anda Dalam Antrian Nomor 1"
+                            tools:text="Anda Dalam Antrian Nomor 1"
                             android:textColor="@color/text_primary"
                             android:textSize="14sp"
                             android:textStyle="bold" />

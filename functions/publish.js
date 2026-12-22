@@ -82,6 +82,7 @@ export async function publishBookPdf({ db, savePage, bookId, pdfBuffer }) {
       updatedAt: Date.now()
     });
     batch.update(bookRef, {
+      draft: false,
       jumlahHalaman: count,
       totalPages: count,
       urlPdf: FieldValue.delete(),

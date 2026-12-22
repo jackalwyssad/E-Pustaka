@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { DAY, LOAN_OPEN } from './domain.js';
+import { DAY, LOAN_OPEN, isMediaReady } from './domain.js';
 import { membershipCollection } from './payments.js';
 
 const MAX_CACHED_PAGES = 30;
@@ -98,6 +98,13 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
     }));
     return res.json({ books });
   }
+  // Hak mengulas tidak tergantung batas 30 judul pada daftar riwayat.
+  const eligibility = /^\/reader\/([\w-]{1,120})\/review-eligibility$/.exec(path);
+  if (eligibility && req.method === 'GET') {
+    if (!user) return res.sendStatus(401);
+    const record = await db.collection('readingProgress').doc(user.uid).collection('books').doc(eligibility[1]).get();
+    return res.json({ readWithPlus: Number(record.get('plusUpdatedAt')) > 0 });
+  }
   const match = /^\/reader\/([\w-]{1,120})(?:\/page\/([1-9][0-9]{0,5})|(\/progress))?$/.exec(path);
   if (!match) return res.sendStatus(404);
   const [, bookId, page, progress] = match;
@@ -109,12 +116,12 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
     db.collection('books').doc(bookId).get(),
     db.collection('bookMedia').doc(bookId).get()
   ]);
-  if (!book.exists) return res.status(404).json({ message: 'Buku sudah tidak tersedia.' });
-  const total = media.get('totalPages');
-  const version = media.get('version');
-  if (!Number.isInteger(total) || total < 1 || typeof version !== 'string' || !/^[\w-]{1,100}$/.test(version)) {
+  if (!book.exists || book.get('draft') === true) return res.status(404).json({ message: 'Buku sudah tidak tersedia.' });
+  if (!isMediaReady(media)) {
     return res.status(409).json({ message: 'Halaman buku ini sedang disiapkan.' });
   }
+  const total = media.get('totalPages');
+  const version = media.get('version');
 
   // Mode cuplikan dibatasi 20% halaman awal; mode plus dan loan wajib login dengan masa akses aktif.
   const limit = access === 'preview' ? Math.max(1, Math.floor(total / 5)) : total;
@@ -151,6 +158,7 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
     const profile = db.collection('users').doc(user.uid);
     await db.runTransaction(async tx => {
       const account = await tx.get(profile);
+      const completion = current === total ? await tx.get(ref) : null;
       const loan = activeLoan && await tx.get(activeLoan);
       if (loan && (!loan.exists || !LOAN_OPEN.includes(loan.get('status')) ||
           loan.get('userId') !== user.uid || loan.get('bookId') !== bookId ||
@@ -159,6 +167,8 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
       }
       const last = Number(account.get('terakhirBaca')) || 0;
       const stats = {};
+      const firstCompletion = completion && !completion.get('completedAt');
+      if (firstCompletion) stats.totalBukuDibaca = (Number(account.get('totalBukuDibaca')) || 0) + 1;
       if (last <= now) {
         stats.streakHari = nextStreak(last, account.get('streakHari'), now);
         stats.terakhirBaca = now;
@@ -172,6 +182,7 @@ export async function readerRequest(db, openPage, req, res, path, user, mode = '
         tx.update(activeLoan, { halamanTerakhir: current, terakhirDibaca: now, jumlahHalaman: total });
       }
       tx.set(ref, {
+        ...(firstCompletion && { completedAt: now }),
         page: current, updatedAt: now, title: bookTitle, coverUrl, author, totalPages: total,
         ...(access === 'plus' && { plusPage: current, plusUpdatedAt: now })
       }, { merge: true });

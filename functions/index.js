@@ -34,7 +34,7 @@ function handler(createPayments, webhookPath) {
   const storage = getStorage(app);
   const savePage = cloudPageSaver(storage);
   return createApiHandler({
-    db, verifyIdToken: token => getAuth(app).verifyIdToken(token),
+    db, auth: getAuth(app), verifyIdToken: token => getAuth(app).verifyIdToken(token),
     openPage: cloudPages(storage),
     openProof: cloudProofReader(storage),
     saveProof: cloudProofSaver(storage),

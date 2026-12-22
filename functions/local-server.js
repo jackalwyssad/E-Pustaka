@@ -37,7 +37,7 @@ const savePage = s3Config ? s3PageSaver(s3Config) : localPageSaver(mediaDir);
 const openProof = s3Config ? s3ProofReader(s3Config) : localProofReader(mediaDir);
 const saveProof = s3Config ? s3ProofSaver(s3Config) : localProofSaver(mediaDir);
 const app = createLocalApp(createApiHandler({
-  db, verifyIdToken: token => getAuth(firebase).verifyIdToken(token),
+  db, auth: getAuth(firebase), verifyIdToken: token => getAuth(firebase).verifyIdToken(token),
   openPage, openProof, saveProof,
   publishBook: (bookId, pdfBuffer) => publishBookPdf({ db, savePage, bookId, pdfBuffer }),
   createPayments: () => payments, webhookPath: '/webhook/apiqris'

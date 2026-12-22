@@ -67,6 +67,7 @@ class LoginActivity : AppCompatActivity() {
         }
 
         binding.btnGuest.setOnClickListener {
+            authRepository.logout()
             startActivity(Intent(this, MainActivity::class.java))
             finish()
         }

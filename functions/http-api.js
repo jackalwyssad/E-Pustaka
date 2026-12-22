@@ -1,6 +1,8 @@
 // Router HTTP utama backend E-Pustaka untuk webhook QRIS, upload PDF/bukti bayar, reader, pinjaman, Plus, dan laporan.
 // Dipakai bersama oleh index.js (Cloud Functions) dan local-server.js (Express), lalu meneruskan ke reports.js, reader.js, library.js, payments.js, dan publish.js.
 import { pipeline } from 'node:stream/promises';
+import { editCategory, saveCatalogBook } from './catalog.js';
+import { changeRole } from './user-role.js';
 import { adminReport } from './reports.js';
 import { readerRequest } from './reader.js';
 import { demoFor, loadDemo, saveDemo } from './loan-demo.js';
@@ -11,7 +13,7 @@ const PROMO_VERSION = 2;
 
 // Susun middleware/handler HTTP tunggal yang memverifikasi token Firebase dan memetakan setiap rute API.
 export function createApiHandler({
-  db, verifyIdToken, openPage, createPayments, webhookPath, publishBook, saveProof, openProof
+  db, auth, verifyIdToken, openPage, createPayments, webhookPath, publishBook, saveProof, openProof
 }) {
   return async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -55,6 +57,11 @@ export function createApiHandler({
       }
       if (!user) return res.status(401).json({ message: 'Silakan masuk kembali.' });
       // Rute khusus admin: pengaturan harga Plus, konfirmasi manual, penolakan bukti, lihat foto bukti, dan laporan
+      if (req.method === 'POST' && ['/admin/catalog/book', '/admin/catalog/category', '/admin/users/role'].includes(path)) {
+        if (user.admin !== true) return res.sendStatus(403);
+        if (path === '/admin/users/role') return res.json(await changeRole(db, auth, user, req.body));
+        return res.json(await (path === '/admin/catalog/book' ? saveCatalogBook : editCategory)(db, req.body));
+      }
       if (path === '/admin/library/demo') {
         if (user.admin !== true) return res.sendStatus(403);
         return res.json(req.method === 'POST'

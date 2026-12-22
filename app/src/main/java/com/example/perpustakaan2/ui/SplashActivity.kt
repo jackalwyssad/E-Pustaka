@@ -27,6 +27,10 @@ class SplashActivity : AppCompatActivity() {
             val destination = when {
                 authRepository.currentUser == null -> LoginActivity::class.java
                 authRepository.hasCurrentAdminSession() -> AdminDashboardActivity::class.java
+                authRepository.currentUser?.isEmailVerified != true -> {
+                    authRepository.logout()
+                    LoginActivity::class.java
+                }
                 else -> MainActivity::class.java
             }
             startActivity(Intent(this@SplashActivity, destination))

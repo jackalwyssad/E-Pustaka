@@ -59,6 +59,10 @@ class UserListActivity : AppCompatActivity() {
 
     // Minta konfirmasi admin lalu ubah peran pengguna antara admin dan member.
     private fun toggleUserRole(user: User) {
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid == user.id) {
+            Toast.makeText(this, "Tidak dapat mengubah peran sendiri.", Toast.LENGTH_SHORT).show()
+            return
+        }
         val newRole = if (user.role.equals("admin", ignoreCase = true)) "member" else "admin"
         val actionText = if (newRole == "admin") "menaikkan menjadi Admin" else "menurunkan menjadi Member"
 
@@ -70,7 +74,7 @@ class UserListActivity : AppCompatActivity() {
                     val res = userRepository.updateUserRole(user.id, newRole)
                     res.fold(
                         onSuccess = {
-                            Toast.makeText(this@UserListActivity, "Peran berhasil diubah", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@UserListActivity, "Peran diubah. Pengguna perlu masuk kembali untuk memperbarui akses.", Toast.LENGTH_SHORT).show()
                         },
                         onFailure = { e ->
                             Toast.makeText(this@UserListActivity, Constants.translateError(e, "Peran pengguna gagal diubah. Coba lagi."), Toast.LENGTH_SHORT).show()

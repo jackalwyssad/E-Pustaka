@@ -163,6 +163,13 @@ internal class ApiError(
 
 // Petakan pesan error dari backend dan kode HTTP ke kalimat bahasa Indonesia yang konsisten di UI.
 private fun apiMessage(status: Int, message: String?, fallback: String): String = when (message) {
+    "Nama kategori sudah dipakai.", "Kategori sudah tidak tersedia.",
+    "Pindahkan buku ke kategori lain sebelum menghapus kategori ini.",
+    "Tunggu antrean selesai sebelum mengubah stok.", "Stok masih digunakan peminjam.",
+    "Stok sesi kilat berubah. Buka kembali form.", "Data buku berubah. Buka kembali form.",
+    "Periksa stok awal, maksimum, dan sesi kilat.", "Lengkapi judul, penulis, dan kategori.",
+    "Akun tujuan harus aktif dan emailnya terverifikasi.", "Akses admin sudah berubah.",
+    "Tidak dapat mengubah peran sendiri.", "Pengguna tidak ditemukan." -> message
     "Silakan masuk untuk membaca." -> "Silakan masuk untuk membaca."
     "Laporan hanya tersedia untuk admin.", "Harga Plus hanya dapat diubah oleh admin.",
     "Upload PDF hanya tersedia untuk admin." -> "Fitur ini hanya tersedia untuk admin."

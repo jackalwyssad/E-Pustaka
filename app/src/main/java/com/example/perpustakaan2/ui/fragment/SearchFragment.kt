@@ -44,7 +44,6 @@ class SearchFragment : Fragment() {
     private var searchQuery: String = ""
     private var selectedCategoryId: String? = null
     private var selectedSort: SortOption = SortOption.NEWEST
-    private var pendingPopularSort: Boolean = false
 
     // Aktifkan urutan terpopuler dari luar fragment (dipanggil oleh MainActivity dari pintasan Beranda).
     fun selectPopularSort() {
@@ -52,8 +51,6 @@ class SearchFragment : Fragment() {
         if (_binding != null) {
             binding.chipSortPopular.isChecked = true
             filterBooks()
-        } else {
-            pendingPopularSort = true
         }
     }
 
@@ -70,10 +67,12 @@ class SearchFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         setupRecyclerViews()
         setupListeners()
-        if (pendingPopularSort) {
-            pendingPopularSort = false
-            binding.chipSortPopular.isChecked = true
-        }
+        binding.etSearch.setText(searchQuery)
+        binding.chipGroupSort.check(when (selectedSort) {
+            SortOption.POPULAR -> R.id.chipSortPopular
+            SortOption.RATING -> R.id.chipSortRating
+            SortOption.NEWEST -> R.id.chipSortNewest
+        })
         observeData()
     }
 
@@ -121,7 +120,9 @@ class SearchFragment : Fragment() {
     private fun observeData() {
         viewLifecycleOwner.lifecycleScope.launch {
             categoryRepository.getCategoriesFlow().collectLatest { categories ->
+                if (categories.none { it.id == selectedCategoryId }) selectedCategoryId = null
                 categoryAdapter.submitList(categories, selectedCategoryId)
+                filterBooks()
             }
         }
 

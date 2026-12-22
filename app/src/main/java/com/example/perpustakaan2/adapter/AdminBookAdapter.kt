@@ -24,7 +24,7 @@ class AdminBookAdapter(
 
         // Mengisi info buku, ringkasan stok/antrian, sampul, dan tombol aksi admin.
         fun bind(book: Book) {
-            binding.tvAdminBookTitle.text = book.title
+            binding.tvAdminBookTitle.text = if (book.draft) "Draf · ${book.title}" else book.title
             binding.tvAdminBookAuthor.text = book.author
             binding.tvAdminBookCategory.text = book.category.ifBlank { "Umum" }
             binding.tvAdminBookStock.text = "Stok: ${book.availableStock}/${book.totalStock} • Kilat: ${book.quickReadSlots} • Antrian: ${book.queueCount}"

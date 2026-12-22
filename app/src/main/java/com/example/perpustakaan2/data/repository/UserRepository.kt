@@ -36,7 +36,11 @@ class UserRepository(
     // Perbarui field role (member atau admin) pada dokumen pengguna tertentu.
     suspend fun updateUserRole(userId: String, newRole: String): Result<Unit> {
         return try {
-            usersCollection.document(userId).update("role", newRole).await()
+            if (EpustakaApi.protectedBuild) {
+                EpustakaApi().post("/admin/users/role", org.json.JSONObject().put("uid", userId).put("role", newRole))
+            } else {
+                usersCollection.document(userId).update("role", newRole).await()
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)

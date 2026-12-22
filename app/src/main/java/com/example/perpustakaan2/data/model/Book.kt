@@ -24,7 +24,9 @@ data class Book(
     val jumlahAntrian: Int = 0,
     val rataRating: Float = 0f,
     val jumlahRating: Int = 0,
-    val tanggalUpload: Long = 0L
+    val tanggalUpload: Long = 0L,
+    val catalogRevision: Long = 0L,
+    val draft: Boolean = false
 ) {
     // Properti alias berbahasa Inggris agar komponen UI/adapter tetap kompatibel.
     val title: String get() = judul
@@ -89,7 +91,9 @@ data class Book(
                 jumlahAntrian = toIntSafe(data["jumlahAntrian"], 0),
                 rataRating = toFloatSafe(data["rataRating"], 0f),
                 jumlahRating = toIntSafe(data["jumlahRating"], 0),
-                tanggalUpload = toLongSafe(data["tanggalUpload"], System.currentTimeMillis())
+                tanggalUpload = toLongSafe(data["tanggalUpload"], System.currentTimeMillis()),
+                catalogRevision = toLongSafe(data["catalogRevision"], 0L),
+                draft = data["draft"] == true
             )
         }
     }

@@ -357,7 +357,7 @@ class AdminDashboardActivity : AppCompatActivity() {
     // Pantau perubahan daftar buku, jumlah kategori, pengguna, dan pinjaman aktif secara real-time.
     private fun observeData() {
         lifecycleScope.launch {
-            bookRepository.getBooksFlow().collectLatest { books ->
+            bookRepository.getBooksFlow(includeDrafts = true).collectLatest { books ->
                 adminBookAdapter.submitList(books)
                 binding.tvAdminTotalBooks.text = "${books.size}"
                 binding.tvAdminEmptyBooks.visibility = if (books.isEmpty()) View.VISIBLE else View.GONE
